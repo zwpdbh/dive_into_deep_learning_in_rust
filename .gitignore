@@ -1,0 +1,18 @@
+# Rust
+/target
+**/*.rs.bk
+Cargo.lock  # this is a learning workspace; uncomment if you want reproducible builds
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Data downloaded by d2l
+/data
+*.zip
+
+# Editors
+.idea/
+.vscode/

@@ -1,0 +1,129 @@
+//! Chapter 2: Preliminaries — the d2l.ai examples rewritten in Rust with Burn.
+//!
+//! Corresponds to: https://d2l.ai/chapter_preliminaries/index.html
+//!
+//! Run with: cargo run -p ch02-preliminaries
+//!
+//! To run on your GPU instead, swap the backend:
+//!   type B = burn::backend::Wgpu;   // uses Vulkan, works on NVIDIA without CUDA
+
+use burn::backend::{Autodiff, NdArray};
+use burn::tensor::{backend::Backend, Distribution, Int, Tensor};
+
+/// Compute backend for this chapter (NdArray = CPU).
+type B = NdArray<f32>;
+
+/// Same backend wrapped for automatic differentiation (used in §2.5).
+type AdB = Autodiff<NdArray<f32>>;
+
+fn main() {
+    let device = <B as Backend>::Device::default();
+
+    // ── §2.1.2 Creating tensors ─────────────────────────────────────────────
+    println!("=== §2.1 Tensors ===");
+
+    // x = torch.arange(12, dtype=torch.float32)
+    let x = Tensor::<B, 1, Int>::arange(0..12, &device).float();
+    println!("arange(12):\n{x}");
+
+    // x.numel() / x.shape
+    println!("numel: {}", x.clone().dims()[0]);
+
+    // X = x.reshape(3, 4)
+    let x = x.reshape([3, 4]);
+    println!("reshaped to (3, 4):\n{x}");
+
+    // torch.zeros((2, 3, 4))
+    let zeros: Tensor<B, 3> = Tensor::zeros([2, 3, 4], &device);
+    println!("zeros (2,3,4) shape: {:?}", zeros.dims());
+
+    // torch.ones((2, 3, 4))
+    let ones: Tensor<B, 3> = Tensor::ones([2, 3, 4], &device);
+    println!("ones (2,3,4) shape: {:?}", ones.dims());
+
+    // torch.randn(3, 4)
+    let randn = Tensor::<B, 2>::random([3, 4], Distribution::Default, &device);
+    println!("randn (3,4):\n{randn}");
+
+    // torch.tensor([[2,1,4,3],[1,2,3,4],[4,3,2,1]])
+    let from_list = Tensor::<B, 2>::from_floats(
+        [
+            [2.0, 1.0, 4.0, 3.0],
+            [1.0, 2.0, 3.0, 4.0],
+            [4.0, 3.0, 2.0, 1.0],
+        ],
+        &device,
+    );
+    println!("from list:\n{from_list}");
+
+    // ── §2.1.3 Indexing and slicing ─────────────────────────────────────────
+    println!("\n=== Indexing & slicing ===");
+    // X[-1], X[1:3]
+    let last_row = x.clone().slice([2..3]);
+    println!("last row:\n{last_row}");
+    let rows_1_to_3 = x.clone().slice([1..3]);
+    println!("rows 1..3:\n{rows_1_to_3}");
+
+    // ── §2.1.4–2.1.5 Operations ─────────────────────────────────────────────
+    println!("\n=== Operations ===");
+    // torch.exp(x)
+    let a = Tensor::<B, 1>::from_floats([1.0, 2.0, 4.0, 8.0], &device);
+    println!("exp:\n{}", a.clone().exp());
+
+    // x + y, x - y, x * y, x / y, x ** y
+    let y = Tensor::<B, 1>::from_floats([2.0, 2.0, 2.0, 2.0], &device);
+    println!("x + y:\n{}", a.clone() + y.clone());
+    println!("x * y:\n{}", a.clone() * y.clone());
+    println!("x ** y:\n{}", a.clone().powi_scalar(2));
+
+    // torch.cat((X, Y), dim=0)
+    let m = Tensor::<B, 2>::ones([2, 4], &device);
+    let n = Tensor::<B, 2>::zeros([2, 4], &device);
+    println!(
+        "cat dim=0 shape: {:?}",
+        Tensor::cat(vec![m.clone(), n.clone()], 0).dims()
+    );
+    println!("cat dim=1 shape: {:?}", Tensor::cat(vec![m, n], 1).dims());
+
+    // X.sum()
+    let sum: f32 = x.clone().sum().into_scalar();
+    println!("sum of X: {sum}");
+
+    // Broadcasting: a (3,1) + b (1,2) -> (3,2)
+    let a = Tensor::<B, 2>::from_floats([[0.0], [1.0], [2.0]], &device);
+    let b = Tensor::<B, 2>::from_floats([[0.0, 1.0]], &device);
+    println!("broadcast (3,1)+(1,2):\n{}", a + b);
+
+    // ── §2.3 Linear algebra ─────────────────────────────────────────────────
+    println!("\n=== §2.3 Linear algebra ===");
+
+    // dot product: torch.dot(x, y)
+    let v = Tensor::<B, 1>::from_floats([1.0, 2.0, 3.0], &device);
+    let w = Tensor::<B, 1>::from_floats([4.0, 5.0, 6.0], &device);
+    let dot: f32 = (v.clone() * w).sum().into_scalar();
+    println!("dot([1,2,3], [4,5,6]) = {dot}");
+
+    // matrix-vector and matrix-matrix products: torch.mv / torch.mm
+    let mat = Tensor::<B, 2>::from_floats([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], &device);
+    println!("A @ v:\n{}", mat.clone().matmul(v.unsqueeze_dim(1)));
+
+    let mat2 = Tensor::<B, 2>::from_floats([[1.0, 1.0], [0.0, 1.0], [1.0, 0.0]], &device);
+    println!("A @ B:\n{}", mat.clone().matmul(mat2));
+
+    // norms: torch.norm (Frobenius for matrices)
+    let frobenius: f32 = mat.clone().powi_scalar(2).sum().sqrt().into_scalar();
+    println!("‖A‖_F = {frobenius}");
+
+    // ── §2.5 Automatic differentiation ──────────────────────────────────────
+    println!("\n=== §2.5 Autodiff ===");
+    // d2l example: y = 2 * x·x  =>  dy/dx = 4x
+    let device_ad = <AdB as Backend>::Device::default();
+    let x = Tensor::<AdB, 1>::from_floats([0.0, 1.0, 2.0, 3.0], &device_ad).require_grad();
+    let y = (x.clone() * x.clone()).sum().mul_scalar(2.0);
+    let grads = y.backward();
+    let x_grad = x.grad(&grads).expect("gradient of x");
+    println!("x = [0, 1, 2, 3], y = 2x·x");
+    println!("dy/dx (expect [0, 4, 8, 12]):\n{x_grad}");
+
+    println!("\nDone. Chapter 2 complete!");
+}
