@@ -64,6 +64,17 @@ fn main() {
     let rows_1_to_3 = x.clone().slice([1..3]);
     println!("rows 1..3:\n{rows_1_to_3}");
 
+    // X[1, 2] = 17  — Burn tensors are immutable, so slice_assign returns a
+    // NEW tensor instead of mutating in place.
+    let x = x.slice_assign([1..2, 2..3], Tensor::<B, 2>::from_floats([[17.0]], &device));
+    println!("after X[1, 2] = 17:\n{x}");
+
+    // X[:2, :] = 12  — no broadcasting: the value must match the region's
+    // shape exactly, so build a 2x4 tensor filled with 12.
+    // [:2, :] accesses the first and second rows, where : takes all the elements along axis 1 (column).
+    let x = x.slice_assign([0..2, 0..4], Tensor::<B, 2>::full([2, 4], 12.0, &device));
+    println!("after X[:2, :] = 12:\n{x}");
+
     // ── §2.1.4–2.1.5 Operations ─────────────────────────────────────────────
     println!("\n=== Operations ===");
     // torch.exp(x)

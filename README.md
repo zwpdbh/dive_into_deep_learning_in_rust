@@ -20,8 +20,14 @@ uv pip install --no-deps d2l   # --no-deps: d2l pins outdated deps that would bu
 **Daily use:**
 
 ```bash
+cargo xtask jupyter     # launch JupyterLab (opens browser, no activate needed)
+```
+
+or, if you prefer the classic way:
+
+```bash
 source .venv/bin/activate
-jupyter lab            # open the book's notebooks / write your own
+jupyter lab
 python -c "import torch; print(torch.cuda.is_available())"  # should print True (RTX 3090)
 ```
 
@@ -39,7 +45,15 @@ cargo run -p ch02-preliminaries    # Chapter 2: tensors, linear algebra, autodif
 |---------|-------|--------|
 | 2. Preliminaries | `ch02-preliminaries` | ✅ |
 
-### Adding the next chapter
+## Daily learning loop
+
+```bash
+cargo xtask jupyter   # 1. follow the book with its official PyTorch code
+cargo run -p ch02-preliminaries   # 2. re-implement the chapter in Rust (Burn)
+cargo xtask book      # 3. write/preview your notes as an ebook
+```
+
+## Adding the next chapter
 
 ```bash
 cargo new crates/ch03-linear-networks --name ch03-linear-networks
@@ -53,6 +67,17 @@ The default chapter code uses the CPU (`NdArray`) backend for simplicity.
 To use the RTX 3090, change the backend type to `burn::backend::Wgpu` —
 WGPU talks to the GPU over Vulkan, so no CUDA toolkit install is needed.
 
+## Learning notes book (mdBook)
+
+The `book/` directory is an [mdBook](https://rust-lang.github.io/mdBook/) — the same tool that builds
+the Rust Book and the Burn Book. Notes are Markdown; code snippets are **included live** from
+`crates/` via `{{#include ../../crates/...}}` so they never go stale.
+
+```bash
+cargo install mdbook          # one-time install (compiles for ~2 min)
+cargo xtask book              # live-reloading preview, opens browser automatically
+```
+
 ## Layout
 
 ```
@@ -60,5 +85,8 @@ WGPU talks to the GPU over Vulkan, so no CUDA toolkit install is needed.
 ├── Cargo.toml              # Rust workspace root (burn pinned here)
 ├── crates/
 │   └── ch02-preliminaries/ # d2l.ai Chapter 2 in Burn
+├── book/                   # mdBook learning notes (renders to an ebook site)
+│   ├── book.toml
+│   └── src/                # Markdown chapters, SUMMARY.md is the table of contents
 └── README.md
 ```

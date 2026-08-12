@@ -16,3 +16,6 @@ __pycache__/
 # Editors
 .idea/
 .vscode/
+
+# mdBook build output
+book/book/

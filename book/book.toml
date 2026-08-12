@@ -1,0 +1,9 @@
+[book]
+title = "Dive into Deep Learning in Rust"
+authors = ["zw"]
+language = "en"
+src = "src"
+
+[output.html]
+# MathJax support for the math in d2l.ai (enable with $...$ and $$...$$)
+mathjax-support = true

@@ -9,7 +9,10 @@ Learning workspace for following https://d2l.ai (Dive into Deep Learning) with t
 - Python env: `source .venv/bin/activate` (uv-managed, Python 3.12)
 - Install Python deps: `uv pip install torch torchvision jupyterlab matplotlib pandas && uv pip install --no-deps d2l` (d2l **must** use `--no-deps` — it pins pandas 2.0.3 which builds from source on Python 3.12)
 - Run a Rust chapter: `cargo run -p <crate-name>` (e.g. `cargo run -p ch02-preliminaries`)
+- Launch JupyterLab (Python track): `cargo xtask jupyter`
+- Preview the notes book: `cargo xtask book` (requires `cargo install mdbook` once); `cargo xtask book build` for the static site
 - Add a chapter crate: `cargo new crates/chNN-slug --name chNN-slug` + `burn = { workspace = true }` in its Cargo.toml
+- Add a book chapter: new `.md` in `book/src/` + entry in `book/src/SUMMARY.md`
 
 ## Conventions
 - The `burn` dependency is pinned once in the workspace root `Cargo.toml` (`[workspace.dependencies]`); chapter crates always use `burn = { workspace = true }`.
