@@ -85,8 +85,10 @@ fn main() {
     let y = Tensor::<B, 1>::from_floats([2.0, 2.0, 2.0, 2.0], &device);
     println!("x + y:\n{}", a.clone() + y.clone());
     println!("x * y:\n{}", a.clone() * y.clone());
-    println!("x ** y:\n{}", a.clone().powi_scalar(2));
+    println!("x ** 2:\n{}", a.clone().powi_scalar(2));
+    println!("x ** y:\n{}", a.clone().powf(y.clone()));
 
+    // concatenate multiple tensors
     // torch.cat((X, Y), dim=0)
     let m = Tensor::<B, 2>::ones([2, 4], &device);
     let n = Tensor::<B, 2>::zeros([2, 4], &device);
@@ -94,16 +96,28 @@ fn main() {
         "cat dim=0 shape: {:?}",
         Tensor::cat(vec![m.clone(), n.clone()], 0).dims()
     );
-    println!("cat dim=1 shape: {:?}", Tensor::cat(vec![m, n], 1).dims());
+    println!(
+        "cat dim=1 shape: {:?}",
+        Tensor::cat(vec![m.clone(), n.clone()], 1).dims()
+    );
+    let bool_matrix = m.equal(n);
+    println!(
+        "construct a binary tensor via logical statements: {:?}",
+        bool_matrix
+    );
 
     // X.sum()
     let sum: f32 = x.clone().sum().into_scalar();
     println!("sum of X: {sum}");
 
     // Broadcasting: a (3,1) + b (1,2) -> (3,2)
-    let a = Tensor::<B, 2>::from_floats([[0.0], [1.0], [2.0]], &device);
-    let b = Tensor::<B, 2>::from_floats([[0.0, 1.0]], &device);
-    println!("broadcast (3,1)+(1,2):\n{}", a + b);
+    // torch: a = torch.arange(3).reshape((3, 1))
+    let a = Tensor::<B, 1, Int>::arange(0..3, &device).reshape([3, 1]);
+    // torch: b = torch.arange(2).reshape((1, 2))
+    let b = Tensor::<B, 1, Int>::arange(0..2, &device).reshape([1, 2]);
+    // torch: a + b  →  broadcast to (3, 2) — works in Burn too!
+    let c: Tensor<B, 2, Int> = a + b;
+    println!("{}", c);
 
     // ── §2.3 Linear algebra ─────────────────────────────────────────────────
     println!("\n=== §2.3 Linear algebra ===");
@@ -135,6 +149,57 @@ fn main() {
     let x_grad = x.grad(&grads).expect("gradient of x");
     println!("x = [0, 1, 2, 3], y = 2x·x");
     println!("dy/dx (expect [0, 4, 8, 12]):\n{x_grad}");
+
+    // §2.5 Detaching computation: treat an intermediate result as a constant.
+    // torch: y = x * x; u = y.detach(); z = u * x  →  dz/dx = u = x²
+    let x = Tensor::<AdB, 1>::from_floats([0.0, 1.0, 2.0, 3.0], &device_ad).require_grad();
+    let y = x.clone() * x.clone();
+    let u = y.detach(); // cut from the graph: gradients won't flow through u
+    let z = u * x.clone();
+    let grads = z.sum().backward();
+    let x_grad = x.grad(&grads).expect("gradient of x");
+    println!("z = detach(x²) * x");
+    println!("dz/dx (expect x² = [0, 1, 4, 9]):\n{x_grad}");
+
+    // ── §2.6 Probability ────────────────────────────────────────────────────
+    println!("\n=== §2.6 Probability ===");
+
+    // fair_probs = torch.ones([6]) / 6
+    let fair_probs = Tensor::<B, 1>::ones([6], &device).div_scalar(6.0);
+
+    // torch.multinomial(fair_probs, n) — Burn has no multinomial sampler, so
+    // roll our own with inverse-CDF sampling: draw u ~ Uniform(0, 1) and count
+    // how many cumulative probabilities fall below it → face index 0..=5.
+    let cumprobs = fair_probs.cumsum(0); // [1/6, 2/6, ..., 1]
+    let roll_die = |n: usize| -> Tensor<B, 1, Int> {
+        let u = Tensor::<B, 1>::random([n], Distribution::Uniform(0.0, 1.0), &device);
+        // (n, 1) vs (1, 6) broadcast to (n, 6): one column per die face
+        let hits: Tensor<B, 2, Int> = u
+            .unsqueeze_dim(1)
+            .greater(cumprobs.clone().unsqueeze_dim(0))
+            .int()
+            .sum_dim(1);
+        hits.reshape([n])
+    };
+
+    // torch.multinomial(fair_probs, 1) and torch.multinomial(fair_probs, 10)
+    println!("1 roll:  {}", roll_die(1));
+    println!("10 rolls: {}", roll_die(10));
+
+    // Law of large numbers: relative frequencies converge to the true probs.
+    // d2l plots cumulative estimates over draws; we print checkpoints instead.
+    let n = 10_000;
+    let rolls = roll_die(n);
+    let trials = Tensor::<B, 1, Int>::arange(1..n as i64 + 1, &device).float();
+    println!("relative frequency per face after 1 / 10 / 100 / 1000 / 10000 rolls:");
+    for face in 0..6i64 {
+        let estimates = rolls.clone().equal_elem(face).float().cumsum(0) / trials.clone();
+        let checkpoints: Vec<f32> = [0usize, 9, 99, 999, 9999]
+            .iter()
+            .map(|&i| estimates.clone().slice([i..i + 1]).into_scalar())
+            .collect();
+        println!("  face {}: {checkpoints:.4?} (true: {:.4})", face + 1, 1.0 / 6.0);
+    }
 
     println!("\nDone. Chapter 2 complete!");
 }
