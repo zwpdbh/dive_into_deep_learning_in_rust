@@ -52,6 +52,8 @@ fn sgd_step<const D: usize>(
 }
 
 pub fn run() {
+    // Because Device doesn't belong to AdB itself — it belongs to the trait Backend
+    // Read it as: "AdB, viewed as a Backend trait— give me its Device."
     let device = <AdB as Backend>::Device::default();
 
     // Same synthetic data as §3.3: y = X·[2, -3.4] + 4.2 + noise.
