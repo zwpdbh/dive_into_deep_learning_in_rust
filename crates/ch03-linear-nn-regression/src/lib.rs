@@ -8,6 +8,7 @@
 //!   type B = burn::backend::Wgpu;   // uses Vulkan, works on NVIDIA without CUDA
 
 pub mod ch33;
+pub mod ch34;
 pub mod data;
 pub mod dataloader;
 

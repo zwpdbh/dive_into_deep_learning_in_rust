@@ -22,11 +22,14 @@ enum Commands {
     Ch02,
     /// §3.3 Synthetic regression data: generate y = Xw + b + noise, minibatch iteration
     Ch33,
+    /// §3.4 Linear regression from scratch: manual model, loss, SGD, training loop
+    Ch34,
 }
 
 fn main() {
     match Cli::parse().command {
         Commands::Ch02 => ch02_preliminaries::run(),
         Commands::Ch33 => ch03_linear_nn_regression::ch33::run(),
+        Commands::Ch34 => ch03_linear_nn_regression::ch34::run(),
     }
 }
