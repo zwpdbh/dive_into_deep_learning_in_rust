@@ -15,7 +15,9 @@ fn main() {
         Some("jupyter") => jupyter(),
         _ => {
             eprintln!("Usage:");
-            eprintln!("  cargo xtask book        serve the mdBook notes (live reload, opens browser)");
+            eprintln!(
+                "  cargo xtask book        serve the mdBook notes (live reload, opens browser)"
+            );
             eprintln!("  cargo xtask book build  build the static site into book/book/");
             eprintln!("  cargo xtask jupyter     launch JupyterLab from the Python venv");
             std::process::exit(1);
@@ -38,14 +40,11 @@ fn book(sub: Option<&str>) {
         }
     }
 
-    let status: ExitStatus = cmd
-        .current_dir("book")
-        .status()
-        .unwrap_or_else(|e| {
-            eprintln!("failed to run mdbook: {e}");
-            eprintln!("hint: install it with `cargo install mdbook`");
-            std::process::exit(1);
-        });
+    let status: ExitStatus = cmd.current_dir("book").status().unwrap_or_else(|e| {
+        eprintln!("failed to run mdbook: {e}");
+        eprintln!("hint: install it with `cargo install mdbook`");
+        std::process::exit(1);
+    });
 
     if !status.success() {
         std::process::exit(status.code().unwrap_or(1));

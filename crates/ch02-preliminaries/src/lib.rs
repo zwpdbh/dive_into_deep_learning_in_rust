@@ -2,7 +2,7 @@
 //!
 //! Corresponds to: https://d2l.ai/chapter_preliminaries/index.html
 //!
-//! Run with: cargo run -p ch02-preliminaries
+//! Run with: cargo run -p d2l-cli -- ch02
 //!
 //! To run on your GPU instead, swap the backend:
 //!   type B = burn::backend::Wgpu;   // uses Vulkan, works on NVIDIA without CUDA
@@ -16,7 +16,7 @@ type B = NdArray<f32>;
 /// Same backend wrapped for automatic differentiation (used in §2.5).
 type AdB = Autodiff<NdArray<f32>>;
 
-fn main() {
+pub fn run() {
     let device = <B as Backend>::Device::default();
 
     // ── §2.1.2 Creating tensors ─────────────────────────────────────────────
@@ -198,7 +198,11 @@ fn main() {
             .iter()
             .map(|&i| estimates.clone().slice([i..i + 1]).into_scalar())
             .collect();
-        println!("  face {}: {checkpoints:.4?} (true: {:.4})", face + 1, 1.0 / 6.0);
+        println!(
+            "  face {}: {checkpoints:.4?} (true: {:.4})",
+            face + 1,
+            1.0 / 6.0
+        );
     }
 
     println!("\nDone. Chapter 2 complete!");
