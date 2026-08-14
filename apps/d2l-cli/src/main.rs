@@ -24,6 +24,8 @@ enum Commands {
     Ch33,
     /// §3.4 Linear regression from scratch: manual model, loss, SGD, training loop
     Ch34,
+    /// §3.5 Concise linear regression: nn::Linear layer, MSELoss, optim::Sgd
+    Ch35,
 }
 
 fn main() {
@@ -31,5 +33,6 @@ fn main() {
         Commands::Ch02 => ch02_preliminaries::run(),
         Commands::Ch33 => ch03_linear_nn_regression::ch33::run(),
         Commands::Ch34 => ch03_linear_nn_regression::ch34::run(),
+        Commands::Ch35 => ch03_linear_nn_regression::ch35::run(),
     }
 }
