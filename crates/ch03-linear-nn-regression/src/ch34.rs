@@ -7,14 +7,17 @@
 //!
 //! Run with: cargo run -p d2l-cli -- ch34
 
-use crate::{data, dataloader};
-use burn::backend::{Autodiff, NdArray};
-use burn::tensor::{Distribution, Tensor, backend::Backend};
+use crate::{AdB, data, dataloader};
+use burn::tensor::backend::AutodiffBackend;
+use burn::tensor::{Device, Distribution, Tensor};
 
-/// Training needs gradients, so we use the autodiff-wrapped backend.
-/// (Data generation and iteration from §3.3 work on any backend, so they
-/// are reused as-is.)
-type AdB = Autodiff<NdArray<f32>>;
+/// Training needs gradients, so we use the chapter's autodiff-wrapped
+/// backend `AdB` (defined in lib.rs — GPU by default). Data generation and
+/// iteration from §3.3 work on any backend, so they are reused as-is.
+///
+/// `param.grad()` returns a tensor on the INNER backend (autodiff stripped),
+/// which is NdArray<f32> on CPU and Wgpu on GPU — name it once here.
+type InnerB = <AdB as AutodiffBackend>::InnerBackend;
 
 /// §3.4.2 Defining the Model — y_hat = X·w + b
 ///
@@ -42,7 +45,7 @@ fn squared_loss(y_hat: Tensor<AdB, 2>, y: Tensor<AdB, 2>) -> Tensor<AdB, 2> {
 /// autodiff leaf with `from_inner(..).require_grad()` for the next iteration.
 fn sgd_step<const D: usize>(
     param: Tensor<AdB, D>,
-    grad: Tensor<NdArray<f32>, D>,
+    grad: Tensor<InnerB, D>,
     lr: f64,
     batch_size: usize,
 ) -> Tensor<AdB, D> {
@@ -54,7 +57,7 @@ fn sgd_step<const D: usize>(
 pub fn run() {
     // Because Device doesn't belong to AdB itself — it belongs to the trait Backend
     // Read it as: "AdB, viewed as a Backend trait— give me its Device."
-    let device = <AdB as Backend>::Device::default();
+    let device = Device::<AdB>::default();
 
     // Same synthetic data as §3.3: y = X·[2, -3.4] + 4.2 + noise.
     let true_w = [2.0, -3.4];

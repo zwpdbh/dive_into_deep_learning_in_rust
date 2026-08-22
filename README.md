@@ -44,6 +44,14 @@ cargo run -p ch02-preliminaries    # Chapter 2: tensors, linear algebra, autodif
 | Chapter | Crate | Status |
 |---------|-------|--------|
 | 2. Preliminaries | `ch02-preliminaries` | ✅ |
+| 3. Linear Networks for Regression | `ch03-linear-nn-regression` | ✅ |
+| 4. Linear Networks for Classification | `ch04-linear-nn-classification` | ✅ |
+| 5. Multilayer Perceptrons | `ch05-multilayer-perceptrons` | ✅ |
+
+Chapter 3+ are library crates run through the CLI app, e.g. `cargo run -p d2l-cli -- ch44`
+(`cargo run -p d2l-cli -- --help` lists all sections). Chapter 4 also needs the
+Fashion-MNIST files in `data/fashion-mnist/` — see the download commands in
+`crates/ch04-linear-nn-classification/src/data.rs`.
 
 ## Daily learning loop
 
@@ -63,9 +71,11 @@ cargo run -p ch03-linear-networks
 
 ### Using the GPU in Rust
 
-The default chapter code uses the CPU (`NdArray`) backend for simplicity.
-To use the RTX 3090, change the backend type to `burn::backend::Wgpu` —
-WGPU talks to the GPU over Vulkan, so no CUDA toolkit install is needed.
+Chapters run on the GPU by default: each chapter crate's `lib.rs` sets
+`pub type B = burn::backend::Wgpu` (Vulkan — no CUDA toolkit needed on the
+RTX 3090). Swap it to `burn::backend::NdArray<f32>` for a portable CPU run.
+Datasets live on the host and minibatches are uploaded per step — a full
+dataset tensor would exceed wgpu's per-buffer size limit.
 
 ## Learning notes book (mdBook)
 
@@ -84,7 +94,12 @@ cargo xtask book              # live-reloading preview, opens browser automatica
 ├── .venv/                  # Python environment (uv, Python 3.12)
 ├── Cargo.toml              # Rust workspace root (burn pinned here)
 ├── crates/
-│   └── ch02-preliminaries/ # d2l.ai Chapter 2 in Burn
+│   ├── ch02-preliminaries/         # d2l.ai Chapter 2 in Burn
+│   ├── ch03-linear-nn-regression/  # Chapter 3: regression
+│   ├── ch04-linear-nn-classification/ # Chapter 4: Fashion-MNIST classification
+│   └── d2l-common/                 # utilities shared by 2+ chapters (minibatch dataloader)
+├── apps/
+│   └── d2l-cli/            # runs each section: cargo run -p d2l-cli -- chNN
 ├── book/                   # mdBook learning notes (renders to an ebook site)
 │   ├── book.toml
 │   └── src/                # Markdown chapters, SUMMARY.md is the table of contents

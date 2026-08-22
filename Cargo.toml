@@ -5,7 +5,7 @@ members = ["crates/*", "apps/*", "xtask"]
 [workspace.dependencies]
 # Burn: pure-Rust deep learning framework (https://burn.dev)
 # wgpu backend: runs on NVIDIA/AMD/Intel GPUs via Vulkan, no CUDA install needed
-burn = { version = "0.19", features = ["train", "ndarray", "wgpu", "vision"] }
+burn = { version = "0.21", features = ["train", "ndarray", "wgpu", "vision"] }
 
 [profile.release]
 opt-level = 3

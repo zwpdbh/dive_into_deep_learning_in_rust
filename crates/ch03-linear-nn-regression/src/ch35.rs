@@ -33,18 +33,15 @@
 //! That's the deep-learning constant; everything else is reusable machinery.
 //!
 //! Run with: cargo run -p d2l-cli -- ch35
-//! (For GPU, swap `NdArray` for `burn::backend::Wgpu` — Vulkan, no CUDA needed.)
+//! (Backend switch lives in lib.rs: Wgpu/GPU by default, NdArray<f32> for CPU.)
 
-use crate::{data, dataloader};
-use burn::backend::{Autodiff, NdArray};
+use crate::{AdB, data, dataloader};
 use burn::module::Module;
 use burn::nn::loss::{MseLoss, Reduction};
 use burn::nn::{Initializer, Linear, LinearConfig};
 use burn::optim::{GradientsParams, Optimizer, SgdConfig};
-use burn::tensor::{Tensor, backend::Backend};
-
-/// Training needs gradients, so we use the autodiff-wrapped backend (same as §3.4).
-type AdB = Autodiff<NdArray<f32>>;
+use burn::tensor::backend::Backend;
+use burn::tensor::{Device, Tensor};
 
 /// §3.5.1 Defining the Model
 ///
@@ -94,7 +91,7 @@ struct LinearRegression<B: Backend> {
 
 impl<B: Backend> LinearRegression<B> {
     /// Constructor — Python's `__init__`. Builds the layer from its Config.
-    fn init(device: &B::Device) -> Self {
+    fn init(device: &Device<B>) -> Self {
         Self {
             net: LinearConfig::new(2, 1)
                 .with_initializer(Initializer::Normal {
@@ -108,7 +105,7 @@ impl<B: Backend> LinearRegression<B> {
     /// Python (d2l): `return self.net(X)`
     ///
     /// Generic over `B: Backend` (not just the autodiff backend) so the SAME
-    /// code runs for training (Autodiff<NdArray>) and inference (NdArray) —
+    /// code runs for training (Autodiff<B>) and inference (B) —
     /// matching how PyTorch modules work in both train() and eval() modes.
     fn forward(&self, x: Tensor<B, 2>) -> Tensor<B, 2> {
         self.net.forward(x)
@@ -116,7 +113,7 @@ impl<B: Backend> LinearRegression<B> {
 }
 
 pub fn run() {
-    let device = <AdB as Backend>::Device::default();
+    let device = Device::<AdB>::default();
 
     // Same synthetic data as §3.3/§3.4: y = X·[2, -3.4] + 4.2 + noise.
     let dataset = data::generate::<AdB>(&[2.0, -3.4], 4.2, 1000, 0.01, &device);

@@ -4,20 +4,21 @@
 //!
 //! Run with: cargo run -p d2l-cli -- ch02
 //!
-//! To run on your GPU instead, swap the backend:
-//!   type B = burn::backend::Wgpu;   // uses Vulkan, works on NVIDIA without CUDA
+//! Backend: GPU (Wgpu/Vulkan, RTX 3090) by default — see `pub type B` below;
+//! swap it to `burn::backend::NdArray<f32>` for a portable CPU run.
 
-use burn::backend::{Autodiff, NdArray};
-use burn::tensor::{backend::Backend, Distribution, Int, Tensor};
+use burn::backend::{Autodiff, Wgpu};
+use burn::tensor::{Device, Distribution, Int, Tensor};
 
-/// Compute backend for this chapter (NdArray = CPU).
-type B = NdArray<f32>;
+/// Compute backend for this chapter: `Wgpu` = GPU via Vulkan (works on the
+/// RTX 3090 without CUDA). For a portable CPU run, swap to `NdArray<f32>`.
+type B = Wgpu;
 
 /// Same backend wrapped for automatic differentiation (used in §2.5).
-type AdB = Autodiff<NdArray<f32>>;
+type AdB = Autodiff<B>;
 
 pub fn run() {
-    let device = <B as Backend>::Device::default();
+    let device = Device::<B>::default();
 
     // ── §2.1.2 Creating tensors ─────────────────────────────────────────────
     println!("=== §2.1 Tensors ===");
@@ -142,7 +143,7 @@ pub fn run() {
     // ── §2.5 Automatic differentiation ──────────────────────────────────────
     println!("\n=== §2.5 Autodiff ===");
     // d2l example: y = 2 * x·x  =>  dy/dx = 4x
-    let device_ad = <AdB as Backend>::Device::default();
+    let device_ad = Device::<AdB>::default();
     let x = Tensor::<AdB, 1>::from_floats([0.0, 1.0, 2.0, 3.0], &device_ad).require_grad();
     let y = (x.clone() * x.clone()).sum().mul_scalar(2.0);
     let grads = y.backward();

@@ -11,7 +11,8 @@
 //! we can later verify that training actually recovered them — this is
 //! the whole point of using synthetic data.
 
-use burn::tensor::{Distribution, Tensor, backend::Backend};
+use burn::tensor::backend::Backend;
+use burn::tensor::{Device, Distribution, Tensor};
 
 /// A synthetic dataset: features `x`, labels `y`, plus the ground truth
 /// used to generate them.
@@ -32,7 +33,7 @@ pub fn generate<B: Backend>(
     b: f32,
     n_samples: usize,
     noise_std: f32,
-    device: &B::Device,
+    device: &Device<B>,
 ) -> SyntheticRegressionData<B> {
     let n_features = w.len();
 

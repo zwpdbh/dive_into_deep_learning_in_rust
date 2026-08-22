@@ -18,10 +18,14 @@ Learning workspace for following https://d2l.ai (Dive into Deep Learning) with t
 ## Conventions
 - The `burn` dependency is pinned once in the workspace root `Cargo.toml` (`[workspace.dependencies]`); chapter crates always use `burn = { workspace = true }`.
 - Burn features enabled: `train` (autodiff + training), `ndarray` (CPU backend), `wgpu` (GPU via Vulkan, no CUDA needed), `vision`.
-- `crates/` is for **library** crates only (one per chapter); `apps/` is for **executable** crates (`d2l-cli` is the runner). Examples run via clap subcommands named `chNN` (§3.3 → `ch33`); each section's entry point is `pub fn run()` in its own `chNN.rs` module, commented with its d2l.ai section number.
-- Default backend in examples: CPU `NdArray` (portable, deterministic). Mention `burn::backend::Wgpu` in comments for GPU use (machine has an RTX 3090).
-- Keep crates minimal and self-contained; shared utilities only go into a common crate when 2+ chapters need them.
+- `crates/` is for **library** crates: one per chapter (`chNN-slug`), plus `d2l-common` for utilities shared by 2+ chapters (currently the §3.3.2 minibatch `dataloader`, generic over tensor type so it serves both regression and classification).
+- `apps/` is for **executable** crates (`d2l-cli` is the runner). Examples run via clap subcommands named `chNN` (§3.3 → `ch33`); each section's entry point is `pub fn run()` in its own `chNN.rs` module, commented with its d2l.ai section number.
+- Default backend in examples: GPU `Wgpu` (Vulkan, works on the RTX 3090 without CUDA). The switch lives in each chapter crate's `lib.rs` (`pub type B` / `pub type AdB`); swap to `burn::backend::NdArray<f32>` for a portable CPU run. Note the Int element type differs (i32 on Wgpu, i64 on NdArray) — write backend-agnostic code (`i64::from(scalar)`, `arange` takes `Range<i64>`).
+- Keep chapter crates minimal; when a utility is needed by a 2nd chapter, move it into `d2l-common` and re-export it from the chapter crate (`pub use d2l_common::...`) so existing `crate::...` paths keep working.
 
 ## Gotchas
 - First `cargo build` of Burn is slow (wgpu is large); later builds are incremental.
+- wgpu refuses per-buffer allocations above its limit (~128–256 MB): the full Fashion-MNIST train set (188 MB) CANNOT live on the GPU as one tensor. Datasets stay on the host (`d2l-common::fashion_mnist` loads onto `NdArray`); minibatches are uploaded per step via `d2l-common::dataloader::to_backend` / `to_backend_int`.
+- With the Wgpu backend, `optim.step` over a `Module` needs `#![recursion_limit = "256"]` at the top of the chapter crate's lib.rs (huge wgpu-core types overflow rustc's default trait-solver limit).
+- The workspace uses burn 0.21, where `Backend::Device` moved to the supertrait `BackendTypes` — use the `burn::tensor::Device<B>` alias instead of `<B as Backend>::Device`.
 - Do not commit `.venv/`, `target/`, or downloaded datasets (see `.gitignore`).

@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 burn = { workspace = true }
-rand = "0.9"
+d2l-common = { path = "../d2l-common" }

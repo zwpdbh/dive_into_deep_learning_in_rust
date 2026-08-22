@@ -1,0 +1,8 @@
+[package]
+name = "ch04-linear-nn-classification"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+burn = { workspace = true }
+d2l-common = { path = "../d2l-common" }

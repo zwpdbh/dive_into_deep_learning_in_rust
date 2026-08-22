@@ -1,5 +1,7 @@
 # Rust
-/target
+# target/: build artifacts — also nested ones (cubecl's autotune cache lands
+# in <crate>/target/autotune when cargo test runs from a crate directory)
+target/
 **/*.rs.bk
 Cargo.lock  # this is a learning workspace; uncomment if you want reproducible builds
 

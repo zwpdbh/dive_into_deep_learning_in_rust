@@ -7,3 +7,5 @@ edition = "2024"
 clap = { version = "4", features = ["derive"] }
 ch02-preliminaries = { path = "../../crates/ch02-preliminaries" }
 ch03-linear-nn-regression = { path = "../../crates/ch03-linear-nn-regression" }
+ch04-linear-nn-classification = { path = "../../crates/ch04-linear-nn-classification" }
+ch05-multilayer-perceptrons = { path = "../../crates/ch05-multilayer-perceptrons" }

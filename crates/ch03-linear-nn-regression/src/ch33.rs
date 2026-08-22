@@ -2,10 +2,10 @@
 //! https://d2l.ai/chapter_linear-regression/synthetic-regression-data.html
 
 use crate::{B, data, dataloader};
-use burn::tensor::backend::Backend;
+use burn::tensor::Device;
 
 pub fn run() {
-    let device = <B as Backend>::Device::default();
+    let device = Device::<B>::default();
 
     // ── §3.3.1 Generating the Dataset ────────────────────────────────────────
     // y = X·w + b + ε, with true w = [2, -3.4], b = 4.2 (same values as the book).

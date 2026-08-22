@@ -26,6 +26,20 @@ enum Commands {
     Ch34,
     /// §3.5 Concise linear regression: nn::Linear layer, MSELoss, optim::Sgd
     Ch35,
+    /// §3.7 Weight decay: L2 regularization from scratch and via SgdConfig
+    Ch37,
+    /// §4.2 Fashion-MNIST: IDX parsing, inspection, minibatch timing
+    Ch42,
+    /// §4.4 Softmax regression from scratch: manual softmax, cross-entropy, SGD
+    Ch44,
+    /// §4.5 Concise softmax regression: nn::Linear + CrossEntropyLoss
+    Ch45,
+    /// §5.2 MLP: hidden layer + ReLU, from scratch and concise
+    Ch52,
+    /// §5.4 Numerical stability: exploding values, vanishing gradients, Xavier init
+    Ch54,
+    /// §5.6 Dropout: dropout_layer from scratch and nn::Dropout concise
+    Ch56,
 }
 
 fn main() {
@@ -34,5 +48,12 @@ fn main() {
         Commands::Ch33 => ch03_linear_nn_regression::ch33::run(),
         Commands::Ch34 => ch03_linear_nn_regression::ch34::run(),
         Commands::Ch35 => ch03_linear_nn_regression::ch35::run(),
+        Commands::Ch37 => ch03_linear_nn_regression::ch37::run(),
+        Commands::Ch42 => ch04_linear_nn_classification::ch42::run(),
+        Commands::Ch44 => ch04_linear_nn_classification::ch44::run(),
+        Commands::Ch45 => ch04_linear_nn_classification::ch45::run(),
+        Commands::Ch52 => ch05_multilayer_perceptrons::ch52::run(),
+        Commands::Ch54 => ch05_multilayer_perceptrons::ch54::run(),
+        Commands::Ch56 => ch05_multilayer_perceptrons::ch56::run(),
     }
 }
