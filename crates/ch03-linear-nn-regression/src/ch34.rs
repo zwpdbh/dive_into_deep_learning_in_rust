@@ -22,10 +22,11 @@ type InnerB = <AdB as AutodiffBackend>::InnerBackend;
 /// §3.4.2 Defining the Model — y_hat = X·w + b
 ///
 /// Python (d2l): `return torch.matmul(X, w) + b`
-fn linreg(x: Tensor<AdB, 2>, w: Tensor<AdB, 2>, b: Tensor<AdB, 1>) -> Tensor<AdB, 2> {
-    // Burn requires matching ranks for `+`, so reshape b (1,) to (1, 1);
-    // it then broadcasts across all n rows. (PyTorch broadcasts across ranks.)
-    x.matmul(w) + b.reshape([1, 1])
+fn linreg(x: Tensor<AdB, 2>, w: Tensor<AdB, 2>, b: Tensor<AdB, 2>) -> Tensor<AdB, 2> {
+    // b is (1, 1) and broadcasts across all n rows. (Burn requires matching
+    // ranks for `+` and broadcasts along size-1 dims; PyTorch also broadcasts
+    // across ranks, which is why the book can keep b as a plain scalar.)
+    x.matmul(w) + b
 }
 
 /// §3.4.3 Defining the Loss Function — squared error / 2, per sample
@@ -68,9 +69,10 @@ pub fn run() {
     // Python (d2l):
     //   w = torch.normal(0, 0.01, size=(2, 1), requires_grad=True)
     //   b = torch.zeros(1, requires_grad=True)
+    // b is kept rank-2 (1, 1) — the same style as §4.4's (1, num_outputs).
     let mut w =
         Tensor::<AdB, 2>::random([2, 1], Distribution::Normal(0.0, 0.01), &device).require_grad();
-    let mut b = Tensor::<AdB, 1>::zeros([1], &device).require_grad();
+    let mut b = Tensor::<AdB, 2>::zeros([1, 1], &device).require_grad();
 
     // Hyperparameters (same values as the book).
     let lr = 0.03;

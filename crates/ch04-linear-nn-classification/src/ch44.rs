@@ -112,8 +112,8 @@ pub fn run() {
     );
     for epoch in 0..num_epochs {
         let mut epoch_loss = 0.0f32;
-        let mut epoch_correct = 0.0f32;
         let mut n_samples = 0usize;
+        let mut epoch_correct = 0.0f32;
 
         for host_batch in dataloader::data_iter(
             dataset.train.images.clone(),

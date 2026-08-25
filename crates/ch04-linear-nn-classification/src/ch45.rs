@@ -35,7 +35,7 @@ use burn::nn::loss::CrossEntropyLossConfig;
 use burn::nn::{Initializer, Linear, LinearConfig};
 use burn::optim::{GradientsParams, Optimizer, SgdConfig};
 use burn::tensor::backend::Backend;
-use burn::tensor::{Device, Tensor};
+use burn::tensor::{Device, Int, Tensor};
 
 /// Python (d2l):
 ///   class SoftmaxRegression(d2l.Classifier):
@@ -70,6 +70,23 @@ impl<B: Backend> SoftmaxRegression<B> {
     }
 }
 
+/// Accuracy = fraction of samples where argmax(ŷ) equals the true label.
+///
+/// Python (d2l):  (y_hat.argmax(axis=1) == y).float().mean().item()
+///
+/// Same function as §4.4's — except it takes LOGITS instead of
+/// probabilities. That's fine: softmax is monotone, so argmax(logits)
+/// already is the predicted class.
+fn accuracy(logits: Tensor<AdB, 2>, y: Tensor<AdB, 1, Int>) -> f32 {
+    let n = logits.dims()[0] as i32;
+    logits
+        .argmax(1) // predicted class, shape (n,1)
+        .equal(y.reshape([n, 1]))
+        .float()
+        .mean()
+        .into_scalar()
+}
+
 pub fn run() {
     let device = Device::<AdB>::default();
     // Dataset stays on the host; minibatches are uploaded per step (the full
@@ -89,13 +106,17 @@ pub fn run() {
 
     // Same SGD as the book: lr=0.1, batch 256, 10 epochs.
     let mut optim = SgdConfig::new().init::<AdB, SoftmaxRegression<AdB>>();
-    let lr = 0.1;
+    let lr: f64 = 0.1;
     let num_epochs = 10;
     let batch_size = 256;
 
     println!("=== §4.5 Softmax regression, concise (Fashion-MNIST, 784→10) ===");
     for epoch in 0..num_epochs {
+        // Same accumulators as §4.4: sample-weighted running totals, divided
+        // by n_samples at epoch end. (The full train set can't be evaluated
+        // in one GPU pass — 188 MB is over wgpu's per-buffer limit.)
         let mut epoch_loss = 0.0f32;
+        let mut epoch_correct = 0.0f32;
         let mut n_samples = 0usize;
 
         for host_batch in dataloader::data_iter(
@@ -109,19 +130,26 @@ pub fn run() {
 
             // Loss straight on logits — no softmax call anywhere in training.
             // (It comes back mean-reduced over the batch.)
-            let l = loss_fn.forward(model.forward(x), y);
-            epoch_loss += l.clone().into_scalar();
-            n_samples += 1;
+            let logits = model.forward(x);
+            let l = loss_fn.forward(logits.clone(), y.clone());
+
+            // Accumulate for the epoch report (book's Accumulator class).
+            let bs = y.dims()[0];
+            epoch_loss += l.clone().into_scalar() * bs as f32;
+            epoch_correct += accuracy(logits, y) * bs as f32;
+            n_samples += bs;
 
             // Identical update machinery to §3.5.
-            let grads = GradientsParams::from_grads(l.backward(), &model);
-            model = optim.step(lr, model, grads);
+            let grad = l.backward();
+            let grad_params = GradientsParams::from_grads(grad, &model);
+            model = optim.step(lr, model, grad_params);
         }
 
         println!(
-            "epoch {}, train loss {:.4}",
+            "epoch {}, train loss {:.4}, train acc {:.3}",
             epoch + 1,
-            epoch_loss / n_samples as f32
+            epoch_loss / n_samples as f32,
+            epoch_correct / n_samples as f32
         );
     }
 
@@ -136,14 +164,8 @@ pub fn run() {
         let y =
             dataloader::to_backend_int(dataset.test.labels.clone().narrow(0, start, len), &device);
         let logits = model.forward(x);
-        let bs = logits.dims()[0] as i32;
-        let hits: f32 = logits
-            .argmax(1)
-            .equal(y.reshape([bs, 1]))
-            .float()
-            .sum()
-            .into_scalar();
-        correct += hits;
+        let bs = logits.dims()[0];
+        correct += accuracy(logits, y) * bs as f32;
     }
     let acc = correct / n as f32;
     println!("\ntest accuracy: {acc:.3}");

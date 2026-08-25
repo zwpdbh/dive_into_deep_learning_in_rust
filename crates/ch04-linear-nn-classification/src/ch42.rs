@@ -12,9 +12,9 @@
 //! This section is about the DATA plumbing every vision task needs:
 //!   1. load the raw files into tensors  (see `data.rs` — we parse the IDX
 //!      binary format ourselves instead of using torchvision)
-//!   2. inspect a few examples           (the book uses matplotlib; we are a
-//!      CLI, so we render with ANSI-truecolor half blocks — the terminal
-//!      `imshow` — and also save a PNG strip to target/tmp/ for viewing)
+//!   2. inspect a few examples           (the book uses matplotlib; we save a
+//!      PNG strip to target/tmp/ — the real figure — plus a truecolor
+//!      half-block preview in the terminal as a sanity check)
 //!   3. iterate in minibatches, and time it (data loading must not become
 //!      the bottleneck; the book measures with a Timer, we use Instant)
 //!
@@ -49,9 +49,10 @@ pub fn run() {
 
     // Book: show_images(X[0:18], ...) — visualize a few training examples.
     // We can't pop up matplotlib windows in a terminal, so render the first
-    // few images with truecolor half blocks (or ASCII art as a fallback),
-    // with their class labels. The same strip is also saved as a PNG under
-    // target/tmp/ for closer inspection in an image viewer.
+    // few images with truecolor half blocks, with their class labels. The
+    // same strip is also saved as a PNG under target/tmp/ — that file is the
+    // "real" figure (matplotlib equivalent); the terminal render is just a
+    // quick sanity check.
     println!("\nfirst 4 training examples (terminal version of the book's figure):");
     let mut rows = Vec::new();
     for i in 0..4 {
@@ -103,22 +104,9 @@ pub fn run() {
 /// Renders one 28×28 image (784 floats in [0,1]) for terminal inspection.
 /// Uses Unicode half blocks (`▀`) with 24-bit ANSI color: each character cell
 /// shows two vertical pixels (foreground = top, background = bottom), giving
-/// 28 cols × 14 rows at 256 gray levels — the terminal equivalent of
-/// matplotlib's `imshow`. Falls back to ASCII art when the terminal does not
-/// advertise truecolor (COLORTERM).
+/// 28 cols × 14 rows at 256 gray levels — a quick sanity check; the PNG saved
+/// next to it is the "real" figure.
 fn render_image(pixels: &[f32]) -> String {
-    let truecolor = std::env::var("COLORTERM")
-        .map(|v| v.contains("truecolor") || v.contains("24bit"))
-        .unwrap_or(false);
-    if truecolor {
-        half_block_art(pixels)
-    } else {
-        ascii_art(pixels)
-    }
-}
-
-/// Truecolor half-block rendering: 2 vertical pixels per cell.
-fn half_block_art(pixels: &[f32]) -> String {
     let gray = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let mut out = String::new();
     for y in (0..28).step_by(2) {
@@ -128,20 +116,6 @@ fn half_block_art(pixels: &[f32]) -> String {
             out.push_str(&format!("\x1b[38;2;{t};{t};{t}m\x1b[48;2;{b};{b};{b}m▀"));
         }
         out.push_str("\x1b[0m\n");
-    }
-    out
-}
-
-/// ASCII-art fallback: dark pixels (low value) = sparse chars, bright = dense.
-fn ascii_art(pixels: &[f32]) -> String {
-    const RAMP: &[u8] = b" .:-=+*#%@";
-    let mut out = String::new();
-    for y in 0..28 {
-        for x in 0..28 {
-            let v = pixels[y * 28 + x].clamp(0.0, 1.0);
-            out.push(RAMP[(v * (RAMP.len() - 1) as f32) as usize] as char);
-        }
-        out.push('\n');
     }
     out
 }
