@@ -9,8 +9,8 @@
 //! capacity is limited by that. The fix (§5.1): stack affine maps with a
 //! NONLINEAR activation σ between them:
 //!
-//!     H = σ(X·W₁ + b₁)      ← hidden layer (§5.1.1)
-//!     O = H·W₂ + b₂         ← output logits
+//!   H = σ(X·W₁ + b₁)      ← hidden layer (§5.1.1)
+//!   O = H·W₂ + b₂         ← output logits
 //!
 //! Without σ the two matrices would collapse into one (W₂W₁) — stacking
 //! affines gains nothing. σ is what makes depth meaningful. §5.1.2's menu:
@@ -74,12 +74,17 @@ struct MlpParams {
 
 /// Python (d2l):
 ///   def forward(self, X):
-///       X = X.reshape((-1, self.num_inputs))   # our data.rs pre-flattens
+///       X = X.reshape((-1, self.num_inputs))
 ///       H = relu(torch.matmul(X, self.W1) + self.b1)
 ///       return torch.matmul(H, self.W2) + self.b2
-fn mlp_forward(x: Tensor<AdB, 2>, p: &MlpParams) -> Tensor<AdB, 2> {
+///
+/// Images arrive as (n, 1, 28, 28) — exactly like the book, the flatten
+/// happens here at the top of forward, not in the data pipeline.
+fn mlp_forward(x: Tensor<AdB, 4>, p: &MlpParams) -> Tensor<AdB, 2> {
+    let n = x.dims()[0];
+    let x = x.reshape([n, data::NUM_FEATURES]); // X.reshape((-1, num_inputs))
     let h = relu(x.matmul(p.w1.clone()) + p.b1.clone()); // (n,256)
-    h.matmul(p.w2.clone()) + p.b2.clone() // logits (n,10)
+    h.matmul(p.w2.clone()) + p.b2.clone() // logits (n,10) 
 }
 
 /// Cross-entropy straight from LOGITS via the log-sum-exp trick:
@@ -117,7 +122,7 @@ fn sgd_step(p: MlpParams, grads: &Grads) -> MlpParams {
 fn test_accuracy(
     test: &data::Split,
     device: &Device<AdB>,
-    forward: impl Fn(Tensor<AdB, 2>) -> Tensor<AdB, 2>,
+    forward: impl Fn(Tensor<AdB, 4>) -> Tensor<AdB, 2>,
 ) -> f32 {
     let n = test.images.dims()[0];
     let mut correct = 0.0f32;
@@ -199,6 +204,8 @@ fn train_scratch(train: &data::Split, test: &data::Split, device: &Device<AdB>) 
 //
 // A `#[derive(Module)]` struct with two `Linear` fields IS Burn's Sequential
 // for this case — the forward() spells out what Sequential chains implicitly.
+// Burn 0.21 has no `nn::Flatten` module, so `nn.Flatten()` becomes a reshape
+// at the top of forward().
 
 #[derive(Module, Debug)]
 struct Mlp<B: Backend> {
@@ -222,7 +229,9 @@ impl<B: Backend> Mlp<B> {
         }
     }
 
-    fn forward(&self, x: Tensor<B, 2>) -> Tensor<B, 2> {
+    fn forward(&self, x: Tensor<B, 4>) -> Tensor<B, 2> {
+        let n = x.dims()[0];
+        let x = x.reshape([n, data::NUM_FEATURES]); // the book's nn.Flatten()
         let h = burn::tensor::activation::relu(self.hidden.forward(x));
         self.out.forward(h) // raw logits, as CrossEntropyLoss expects
     }

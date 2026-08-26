@@ -58,10 +58,16 @@ fn cross_entropy(y_hat: Tensor<AdB, 2>, y: Tensor<AdB, 1, Int>) -> Tensor<AdB, 2
     -p_true.log()
 }
 
-/// The model: flatten (already done by `data.rs`) → affine → softmax.
+/// The model: flatten → affine → softmax.
 ///
 /// Python (d2l):  return softmax(torch.matmul(X.reshape((-1, W.shape[0])), W) + b)
-fn softmax_regression(x: Tensor<AdB, 2>, w: Tensor<AdB, 2>, b: Tensor<AdB, 2>) -> Tensor<AdB, 2> {
+///
+/// Images arrive as (n, 1, 28, 28) — the flatten the book does inside
+/// `forward` is this reshape. (Chapter 7's CNNs will consume the 4-D
+/// shape directly and skip this step.)
+fn softmax_regression(x: Tensor<AdB, 4>, w: Tensor<AdB, 2>, b: Tensor<AdB, 2>) -> Tensor<AdB, 2> {
+    let n = x.dims()[0];
+    let x = x.reshape([n, data::NUM_FEATURES]); // X.reshape((-1, num_inputs))
     softmax(x.matmul(w) + b) // b is (1,10) and broadcasts across rows
 }
 

@@ -9,8 +9,8 @@
 //! activation is randomly zeroed with probability p, and the survivors are
 //! scaled by 1/(1−p) so expectations are preserved:
 //!
-//!     h′ = 0            with probability p
-//!        = h / (1−p)     otherwise          ⇒  E[h′] = h
+//!   h′ = 0            with probability p
+//!      = h / (1−p)     otherwise          ⇒  E[h′] = h
 //!
 //! The network can no longer rely on any single unit (no co-adaptation), which
 //! flattens the learned function and improves generalization. At TEST time
@@ -95,6 +95,7 @@ fn init_params(device: &Device<AdB>) -> MlpParams {
 
 /// Python (d2l):
 ///   def forward(self, X):
+///       X = X.reshape((-1, self.num_inputs))
 ///       H1 = relu(X @ self.W1 + self.b1)
 ///       if self.training: H1 = dropout_layer(H1, self.dropout1)
 ///       H2 = relu(H1 @ self.W2 + self.b2)
@@ -103,7 +104,9 @@ fn init_params(device: &Device<AdB>) -> MlpParams {
 ///
 /// Rust has no implicit `self.training` flag (Burn's Learner manages that);
 /// our manual loop passes `train` explicitly.
-fn mlp_forward(x: Tensor<AdB, 2>, p: &MlpParams, train: bool) -> Tensor<AdB, 2> {
+fn mlp_forward(x: Tensor<AdB, 4>, p: &MlpParams, train: bool) -> Tensor<AdB, 2> {
+    let n = x.dims()[0];
+    let x = x.reshape([n, data::NUM_FEATURES]); // X.reshape((-1, num_inputs))
     let mut h1 = (x.matmul(p.w1.clone()) + p.b1.clone()).clamp_min(0.0);
     if train {
         h1 = dropout_layer(h1, DROPOUT1);
@@ -145,7 +148,7 @@ fn sgd_step(p: MlpParams, grads: &Grads) -> MlpParams {
 fn test_accuracy(
     test: &data::Split,
     device: &Device<AdB>,
-    forward: impl Fn(Tensor<AdB, 2>) -> Tensor<AdB, 2>,
+    forward: impl Fn(Tensor<AdB, 4>) -> Tensor<AdB, 2>,
 ) -> f32 {
     let n = test.images.dims()[0];
     let mut correct = 0.0f32;
@@ -239,7 +242,9 @@ impl<B: Backend> DropoutMlp<B> {
     /// Same explicit train/eval split as the scratch version: Burn's Dropout
     /// applies the mask on every forward() call, so WE decide when to call it.
     /// (Burn's `Learner` would do this automatically via Module::valid().)
-    fn forward(&self, x: Tensor<B, 2>, train: bool) -> Tensor<B, 2> {
+    fn forward(&self, x: Tensor<B, 4>, train: bool) -> Tensor<B, 2> {
+        let n = x.dims()[0];
+        let x = x.reshape([n, data::NUM_FEATURES]); // the book's nn.Flatten()
         let mut h = burn::tensor::activation::relu(self.hidden1.forward(x));
         if train {
             h = self.drop1.forward(h);

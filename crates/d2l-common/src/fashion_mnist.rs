@@ -42,15 +42,22 @@ pub const LABEL_NAMES: [&str; 10] = [
 ];
 
 pub const NUM_CLASSES: usize = 10;
-/// 28×28 pixels, flattened to a single row of 784 features.
+/// Image shape as (C, H, W) — one grayscale 28×28 channel. Images keep this
+/// shape all the way to the model (like torchvision's FashionMNIST), so
+/// chapter 7's CNNs can consume these tensors directly; MLP chapters flatten
+/// in `forward` (the book's `X.reshape((-1, num_inputs))` / `nn.Flatten`).
+pub const IMAGE_SHAPE: [usize; 3] = [1, 28, 28];
+/// Feature count AFTER flattening one image (28×28) — the input width the
+/// MLP/softmax chapters give their first layer.
 pub const NUM_FEATURES: usize = 28 * 28;
 
 /// One split (train or test) of Fashion-MNIST as HOST tensors.
 pub struct Split {
-    /// Pixel values scaled to [0, 1] (÷ 255), shape (n, 784).
-    /// §4.4 will explain why flattening (throwing away spatial structure)
-    /// is acceptable for now — CNNs in chapter 7 fix that.
-    pub images: Tensor<HostB, 2>,
+    /// Pixel values scaled to [0, 1] (÷ 255), shape (n, 1, 28, 28).
+    /// §4.4 explains why flattening (throwing away spatial structure) is
+    /// acceptable for linear models/MLPs — but we keep the spatial shape
+    /// HERE and let each model flatten (or not), exactly like the book.
+    pub images: Tensor<HostB, 4>,
     /// Class indices 0–9, shape (n,). Int tensor: these are class LABELS,
     /// not regression targets — classification changes the output type.
     pub labels: Tensor<HostB, 1, Int>,
@@ -94,11 +101,12 @@ fn read_u32_be(buf: &[u8], pos: usize) -> u32 {
     u32::from_be_bytes([buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]])
 }
 
-/// Parses an IDX images file into an (n, 784) host tensor of f32 in [0, 1].
+/// Parses an IDX images file into an (n, 1, 28, 28) host tensor of f32 in [0, 1]
+/// — the same (N, C, H, W) shape torchvision yields for Fashion-MNIST.
 fn read_images(
     path: &Path,
     device: &burn::tensor::Device<HostB>,
-) -> std::io::Result<Tensor<HostB, 2>> {
+) -> std::io::Result<Tensor<HostB, 4>> {
     let buf = std::fs::read(path)?;
     assert_eq!(read_u32_be(&buf, 0), 0x803, "bad magic in {path:?}"); // 2051 = images
     let n = read_u32_be(&buf, 4) as usize;
@@ -109,7 +117,8 @@ fn read_images(
     // u8 [0,255] → f32 [0,1]. The book does the same: `X.type(torch.float32) / 255`.
     let pixels: Vec<f32> = buf[16..].iter().map(|&b| b as f32 / 255.0).collect();
     assert_eq!(pixels.len(), n * NUM_FEATURES);
-    Ok(Tensor::<HostB, 1>::from_floats(pixels.as_slice(), device).reshape([n, NUM_FEATURES]))
+    let [c, h, w] = IMAGE_SHAPE;
+    Ok(Tensor::<HostB, 1>::from_floats(pixels.as_slice(), device).reshape([n, c, h, w]))
 }
 
 /// Parses an IDX labels file into an (n,) Int host tensor of class indices.

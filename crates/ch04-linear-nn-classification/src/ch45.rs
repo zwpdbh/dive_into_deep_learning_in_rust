@@ -43,9 +43,10 @@ use burn::tensor::{Device, Int, Tensor};
 ///           super().__init__()
 ///           self.net = nn.Sequential(nn.Flatten(), nn.LazyLinear(num_outputs))
 ///
-/// Burn has no `Flatten` here because `data.rs` already flattens to (n, 784)
-/// — the flatten step only becomes interesting when a layer NEEDS the spatial
-/// shape (chapter 7, CNNs).
+/// Images arrive as (n, 1, 28, 28) like the book's torchvision pipeline.
+/// Burn 0.21 has no `nn::Flatten` module, so the book's `nn.Flatten()` is an
+/// explicit `reshape` at the top of forward — and chapter 7's CNNs will
+/// consume the 4-D shape directly, no flatten at all.
 #[derive(Module, Debug)]
 struct SoftmaxRegression<B: Backend> {
     net: Linear<B>,
@@ -65,8 +66,10 @@ impl<B: Backend> SoftmaxRegression<B> {
     }
 
     /// Returns raw LOGITS (n, 10) — NOT probabilities (see the trap above).
-    fn forward(&self, x: Tensor<B, 2>) -> Tensor<B, 2> {
-        self.net.forward(x)
+    fn forward(&self, x: Tensor<B, 4>) -> Tensor<B, 2> {
+        // The book's nn.Flatten(): (n, 1, 28, 28) → (n, 784).
+        let n = x.dims()[0];
+        self.net.forward(x.reshape([n, data::NUM_FEATURES]))
     }
 }
 

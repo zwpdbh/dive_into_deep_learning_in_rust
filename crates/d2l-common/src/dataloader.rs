@@ -31,9 +31,9 @@ type HostB = NdArray<f32>;
 
 // ── Host → compute-backend transfer ─────────────────────────────────────────
 //
-// The dataset stays on the CPU (a single 60,000×784 f32 tensor is 188 MB,
-// which exceeds wgpu's per-buffer limit — and holding data on the host is
-// what real pipelines do anyway). Each minibatch is uploaded per step:
+// The dataset stays on the CPU (60,000 images × 784 f32 = 188 MB whatever
+// the shape, which exceeds wgpu's per-buffer limit — and holding data on the
+// host is what real pipelines do anyway). Each minibatch is uploaded per step:
 //
 //   Python (d2l, implicit): the DataLoader yields CPU tensors and the
 //   trainer moves them: `batch = [t.to(device) for t in batch]`.
@@ -101,6 +101,17 @@ impl<B: Backend> SelectRows for Tensor<B, 2> {
 }
 
 impl<B: Backend> SelectRows for Tensor<B, 3> {
+    fn num_rows(&self) -> usize {
+        self.dims()[0]
+    }
+    fn select_rows(&self, indices: &[usize]) -> Self {
+        gather_rows(self, indices)
+    }
+}
+
+/// Rank-4: image batches in (N, C, H, W) — Fashion-MNIST keeps its spatial
+/// shape now (the model decides whether to flatten), so minibatching needs it.
+impl<B: Backend> SelectRows for Tensor<B, 4> {
     fn num_rows(&self) -> usize {
         self.dims()[0]
     }

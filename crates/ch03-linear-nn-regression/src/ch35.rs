@@ -53,8 +53,8 @@ use burn::tensor::{Device, Tensor};
 ///           self.net.weight.data.normal_(0, 0.01)
 ///           self.net.bias.data.fill_(0)
 ///
-///       def forward(self, X):
-///           return self.net(X)
+///   def forward(self, X):
+///       return self.net(X)
 ///
 /// ── Why `#[derive(Module)]`? (the Burn-idiomatic part) ─────────────────────
 /// We could train a bare `Linear` layer directly — but a MODEL struct is how

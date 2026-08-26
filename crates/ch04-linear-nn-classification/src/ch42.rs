@@ -40,11 +40,13 @@ pub fn run() {
     );
 
     // Book: len(mnist_train), len(mnist_test), and the shape of one image.
+    // Images keep their (C, H, W) shape now — like torchvision's FashionMNIST.
     println!(
-        "train: {:?} images, test: {:?} images; one image = 28x28 = {} features",
+        "train: {:?} images, test: {:?} images; one image = {:?} = {} features flattened",
         dataset.train.images.dims()[0],
         dataset.test.images.dims()[0],
-        dataset.train.images.dims()[1]
+        data::IMAGE_SHAPE,
+        data::NUM_FEATURES
     );
 
     // Book: show_images(X[0:18], ...) — visualize a few training examples.
