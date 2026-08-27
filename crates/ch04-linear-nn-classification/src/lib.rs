@@ -8,7 +8,9 @@
 //!
 //! Sections ported:
 //!   §4.2 `ch42` — Fashion-MNIST dataset: IDX parsing, inspection, minibatches
-//!   §4.4 `ch44` — softmax regression from scratch (raw tensors + autodiff)
+//!   §4.4 `ch44` — softmax regression from scratch (raw `Param` tensors,
+//!                 hand-written softmax + cross-entropy, trained by the
+//!                 shared `d2l_common::trainer::Trainer`)
 //!   §4.5 `ch45` — concise softmax regression (nn::Linear + CrossEntropyLoss)
 //! Sections skipped (PyTorch scaffolding / theory only): §4.1, §4.3, §4.6.
 //!
