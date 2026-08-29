@@ -61,6 +61,10 @@ fn softmax<B: Backend>(logits: Tensor<B, 2>) -> Tensor<B, 2> {
 ///   column index (the true class) per row → result (n,1).
 fn cross_entropy<B: Backend>(y_hat: Tensor<B, 2>, y: Tensor<B, 1, Int>) -> Tensor<B, 2> {
     let n = y_hat.dims()[0];
+    //     y_hat:                          y (as (3,1)):     result:
+    // [ 0.1  0.7  0.2 ]               [ 1 ]             [ 0.7 ]   ← row 0, column 1
+    // [ 0.8  0.1  0.1 ]      gather   [ 0 ]      →      [ 0.8 ]   ← row 1, column 0
+    // [ 0.2  0.3  0.5 ]               [ 2 ]             [ 0.5 ]   ← row 2, column 2
     let p_true = y_hat.gather(1, y.reshape([n as i32, 1])); // ŷ[i, yᵢ], shape (n,1)
     -p_true.log()
 }
