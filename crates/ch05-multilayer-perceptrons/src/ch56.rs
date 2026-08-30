@@ -18,22 +18,20 @@
 //!
 //! Again both ways: a hand-written `dropout_layer` (the book's version, mask
 //! + rescale) on a from-scratch 3-layer MLP, then Burn's `nn::Dropout`.
+//! Both train via the shared `d2l_common::trainer::Trainer` — and dropout is
+//! WHY the `ImageClassifier` trait has a separate `forward_train` (defaulting
+//! to `forward`): it is the Rust spelling of the book's `if self.training:`.
 //!
 //! Run with: cargo run -p d2l-cli -- ch56
 //! (Backend switch lives in lib.rs: Wgpu/GPU by default, NdArray<f32> for CPU.)
 
 use crate::AdB;
-use burn::module::Module;
-use burn::nn::loss::CrossEntropyLossConfig;
+use burn::module::{Module, Param};
 use burn::nn::{Dropout, DropoutConfig, Initializer, Linear, LinearConfig};
-use burn::optim::{GradientsParams, Optimizer, SgdConfig};
-use burn::tensor::backend::AutodiffBackend;
 use burn::tensor::backend::Backend;
 use burn::tensor::{Device, Distribution, Int, Tensor};
-use d2l_common::{dataloader, fashion_mnist as data};
-
-/// The gradient map returned by `loss.backward()`.
-type Grads = <AdB as AutodiffBackend>::Gradients;
+use d2l_common::fashion_mnist as data;
+use d2l_common::trainer::{ImageClassifier, Trainer};
 
 // Hyperparameters — same values as the book.
 const NUM_HIDDENS: usize = 256;
@@ -68,138 +66,83 @@ fn dropout_layer<B: Backend>(x: Tensor<B, 2>, dropout: f64) -> Tensor<B, 2> {
 
 // ── §5.6.3 MLP with dropout, from scratch ───────────────────────────────────
 
-/// Six parameter tensors for the 784→256→256→10 MLP.
-struct MlpParams {
-    w1: Tensor<AdB, 2>,
-    b1: Tensor<AdB, 2>,
-    w2: Tensor<AdB, 2>,
-    b2: Tensor<AdB, 2>,
-    w3: Tensor<AdB, 2>,
-    b3: Tensor<AdB, 2>,
+/// Six raw parameter tensors for the 784→256→256→10 MLP, registered as a
+/// `Module` so the trainer's SGD can find and update them (same pattern as
+/// ch52's `MlpScratch`).
+#[derive(Module, Debug)]
+struct MlpDropoutScratch<B: Backend> {
+    w1: Param<Tensor<B, 2>>, // (784, 256)
+    b1: Param<Tensor<B, 2>>, // (1, 256)
+    w2: Param<Tensor<B, 2>>, // (256, 256)
+    b2: Param<Tensor<B, 2>>, // (1, 256)
+    w3: Param<Tensor<B, 2>>, // (256, 10)
+    b3: Param<Tensor<B, 2>>, // (1, 10)
 }
 
-fn init_params(device: &Device<AdB>) -> MlpParams {
-    let normal = |shape: [usize; 2]| {
-        Tensor::<AdB, 2>::random(shape, Distribution::Normal(0.0, 0.01), device).require_grad()
-    };
-    let zeros = |shape: [usize; 2]| Tensor::<AdB, 2>::zeros(shape, device).require_grad();
-    MlpParams {
-        w1: normal([data::NUM_FEATURES, NUM_HIDDENS]),
-        b1: zeros([1, NUM_HIDDENS]),
-        w2: normal([NUM_HIDDENS, NUM_HIDDENS]),
-        b2: zeros([1, NUM_HIDDENS]),
-        w3: normal([NUM_HIDDENS, data::NUM_CLASSES]),
-        b3: zeros([1, data::NUM_CLASSES]),
-    }
-}
-
-/// Python (d2l):
-///   def forward(self, X):
-///       X = X.reshape((-1, self.num_inputs))
-///       H1 = relu(X @ self.W1 + self.b1)
-///       if self.training: H1 = dropout_layer(H1, self.dropout1)
-///       H2 = relu(H1 @ self.W2 + self.b2)
-///       if self.training: H2 = dropout_layer(H2, self.dropout2)
-///       return H2 @ self.W3 + self.b3
-///
-/// Rust has no implicit `self.training` flag (Burn's Learner manages that);
-/// our manual loop passes `train` explicitly.
-fn mlp_forward(x: Tensor<AdB, 4>, p: &MlpParams, train: bool) -> Tensor<AdB, 2> {
-    let n = x.dims()[0];
-    let x = x.reshape([n, data::NUM_FEATURES]); // X.reshape((-1, num_inputs))
-    let mut h1 = (x.matmul(p.w1.clone()) + p.b1.clone()).clamp_min(0.0);
-    if train {
-        h1 = dropout_layer(h1, DROPOUT1);
-    }
-    let mut h2 = (h1.matmul(p.w2.clone()) + p.b2.clone()).clamp_min(0.0);
-    if train {
-        h2 = dropout_layer(h2, DROPOUT2);
-    }
-    h2.matmul(p.w3.clone()) + p.b3.clone()
-}
-
-/// Cross-entropy from logits via log-sum-exp (same hand-rolled loss as ch52).
-fn cross_entropy_from_logits(logits: Tensor<AdB, 2>, y: Tensor<AdB, 1, Int>) -> Tensor<AdB, 2> {
-    let n = logits.dims()[0] as i32;
-    let row_max = logits.clone().max_dim(1);
-    let shifted = logits.clone() - row_max.clone();
-    let lse = shifted.exp().sum_dim(1).log() + row_max;
-    let o_true = logits.gather(1, y.reshape([n, 1]));
-    lse - o_true
-}
-
-fn sgd_step(p: MlpParams, grads: &Grads) -> MlpParams {
-    fn upd<const D: usize>(param: Tensor<AdB, D>, grads: &Grads) -> Tensor<AdB, D> {
-        let g = param.grad(grads).expect("param requires grad");
-        Tensor::from_inner(param.inner() - g.mul_scalar(LR)).require_grad()
-    }
-    MlpParams {
-        w1: upd(p.w1, grads),
-        b1: upd(p.b1, grads),
-        w2: upd(p.w2, grads),
-        b2: upd(p.b2, grads),
-        w3: upd(p.w3, grads),
-        b3: upd(p.b3, grads),
-    }
-}
-
-/// Chunked test-set evaluation (dataset lives on the host; upload one slice
-/// at a time — see ch52 for why a single full-set GPU buffer is not an option).
-fn test_accuracy(
-    test: &data::Split,
-    device: &Device<AdB>,
-    forward: impl Fn(Tensor<AdB, 4>) -> Tensor<AdB, 2>,
-) -> f32 {
-    let n = test.images.dims()[0];
-    let mut correct = 0.0f32;
-    for start in (0..n).step_by(1000) {
-        let len = 1000.min(n - start);
-        let x = dataloader::to_backend(test.images.clone().narrow(0, start, len), device);
-        let y = dataloader::to_backend_int(test.labels.clone().narrow(0, start, len), device);
-        let logits = forward(x);
-        let bs = logits.dims()[0] as i32;
-        let hits: f32 = logits
-            .argmax(1)
-            .equal(y.reshape([bs, 1]))
-            .float()
-            .sum()
-            .into_scalar();
-        correct += hits;
-    }
-    correct / n as f32
-}
-
-fn train_scratch(train: &data::Split, test: &data::Split, device: &Device<AdB>) {
-    let mut params = init_params(device);
-
-    for epoch in 0..NUM_EPOCHS {
-        let mut loss_sum = 0.0f32;
-        let mut n_samples = 0usize;
-        for host_batch in
-            dataloader::data_iter(train.images.clone(), train.labels.clone(), BATCH_SIZE)
-        {
-            let x = dataloader::to_backend(host_batch.x, device);
-            let y = dataloader::to_backend_int(host_batch.y, device);
-            let logits = mlp_forward(x, &params, /* train = */ true);
-            let l = cross_entropy_from_logits(logits, y.clone()).mean();
-
-            let bs = y.dims()[0];
-            loss_sum += l.clone().into_scalar() * bs as f32;
-            n_samples += bs;
-
-            let grads = l.backward();
-            params = sgd_step(params, &grads);
+impl<B: Backend> MlpDropoutScratch<B> {
+    /// Book: W ~ N(0, 0.01²), b = 0.
+    fn init(device: &Device<B>) -> Self {
+        let normal =
+            |shape: [usize; 2]| Tensor::random(shape, Distribution::Normal(0.0, 0.01), device);
+        let zeros = |shape: [usize; 2]| Tensor::zeros(shape, device);
+        Self {
+            w1: Param::from_tensor(normal([data::NUM_FEATURES, NUM_HIDDENS])),
+            b1: Param::from_tensor(zeros([1, NUM_HIDDENS])),
+            w2: Param::from_tensor(normal([NUM_HIDDENS, NUM_HIDDENS])),
+            b2: Param::from_tensor(zeros([1, NUM_HIDDENS])),
+            w3: Param::from_tensor(normal([NUM_HIDDENS, data::NUM_CLASSES])),
+            b3: Param::from_tensor(zeros([1, data::NUM_CLASSES])),
         }
-        println!(
-            "epoch {}, train loss {:.4}",
-            epoch + 1,
-            loss_sum / n_samples as f32
-        );
     }
 
-    // Eval: train=false ⇒ dropout OFF (identity), like PyTorch's model.eval().
-    let acc = test_accuracy(test, device, |x| mlp_forward(x, &params, false));
-    println!("scratch  test accuracy: {acc:.3}");
+    /// Python (d2l):
+    ///   def forward(self, X):
+    ///       X = X.reshape((-1, self.num_inputs))
+    ///       H1 = relu(X @ self.W1 + self.b1)
+    ///       if self.training: H1 = dropout_layer(H1, self.dropout1)
+    ///       H2 = relu(H1 @ self.W2 + self.b2)
+    ///       if self.training: H2 = dropout_layer(H2, self.dropout2)
+    ///       return H2 @ self.W3 + self.b3
+    ///
+    /// The book's implicit `self.training` flag is our explicit `train` bool,
+    /// supplied via the trait's `forward`/`forward_train` split below.
+    fn mlp(&self, x: Tensor<B, 4>, train: bool) -> Tensor<B, 2> {
+        let n = x.dims()[0];
+        let x = x.reshape([n, data::NUM_FEATURES]); // X.reshape((-1, num_inputs))
+        let mut h1 = (x.matmul(self.w1.val()) + self.b1.val()).clamp_min(0.0);
+        if train {
+            h1 = dropout_layer(h1, DROPOUT1);
+        }
+        let mut h2 = (h1.matmul(self.w2.val()) + self.b2.val()).clamp_min(0.0);
+        if train {
+            h2 = dropout_layer(h2, DROPOUT2);
+        }
+        h2.matmul(self.w3.val()) + self.b3.val()
+    }
+}
+
+impl<B: Backend> ImageClassifier<B> for MlpDropoutScratch<B> {
+    /// Eval: dropout OFF (identity), like PyTorch's model.eval().
+    fn forward(&self, x: Tensor<B, 4>) -> Tensor<B, 2> {
+        self.mlp(x, false)
+    }
+
+    /// Training: dropout ON — this override is the whole point of §5.6.
+    fn forward_train(&self, x: Tensor<B, 4>) -> Tensor<B, 2> {
+        self.mlp(x, true)
+    }
+
+    /// Cross-entropy from logits via log-sum-exp (same hand-rolled loss as
+    /// ch52's `MlpScratch`):
+    ///   CE = −o_y + log Σₖ exp(oₖ) = −o_y + max + log Σₖ exp(oₖ − max)
+    fn loss(&self, logits: Tensor<B, 2>, y: Tensor<B, 1, Int>) -> Tensor<B, 1> {
+        let n = logits.dims()[0] as i32;
+        let row_max = logits.clone().max_dim(1);
+        let shifted = logits.clone() - row_max.clone();
+        let lse = shifted.exp().sum_dim(1).log() + row_max;
+        let o_true = logits.gather(1, y.reshape([n, 1]));
+        (lse - o_true).mean()
+    }
 }
 
 // ── §5.6.4 Concise Implementation ───────────────────────────────────────────
@@ -239,10 +182,10 @@ impl<B: Backend> DropoutMlp<B> {
         }
     }
 
-    /// Same explicit train/eval split as the scratch version: Burn's Dropout
-    /// applies the mask on every forward() call, so WE decide when to call it.
+    /// Burn's Dropout applies the mask on every forward() call, so WE decide
+    /// when to call it — via the `forward`/`forward_train` split below.
     /// (Burn's `Learner` would do this automatically via Module::valid().)
-    fn forward(&self, x: Tensor<B, 4>, train: bool) -> Tensor<B, 2> {
+    fn mlp(&self, x: Tensor<B, 4>, train: bool) -> Tensor<B, 2> {
         let n = x.dims()[0];
         let x = x.reshape([n, data::NUM_FEATURES]); // the book's nn.Flatten()
         let mut h = burn::tensor::activation::relu(self.hidden1.forward(x));
@@ -257,34 +200,15 @@ impl<B: Backend> DropoutMlp<B> {
     }
 }
 
-fn train_concise(train: &data::Split, test: &data::Split, device: &Device<AdB>) {
-    let mut model = DropoutMlp::<AdB>::init(device);
-    let loss_fn = CrossEntropyLossConfig::new().init(device);
-    let mut optim = SgdConfig::new().init::<AdB, DropoutMlp<AdB>>();
-
-    for epoch in 0..NUM_EPOCHS {
-        let mut loss_sum = 0.0f32;
-        let mut n_batches = 0usize;
-        for host_batch in
-            dataloader::data_iter(train.images.clone(), train.labels.clone(), BATCH_SIZE)
-        {
-            let x = dataloader::to_backend(host_batch.x, device);
-            let y = dataloader::to_backend_int(host_batch.y, device);
-            let l = loss_fn.forward(model.forward(x, true), y);
-            loss_sum += l.clone().into_scalar();
-            n_batches += 1;
-            let grads = GradientsParams::from_grads(l.backward(), &model);
-            model = optim.step(LR, model, grads);
-        }
-        println!(
-            "epoch {}, train loss {:.4}",
-            epoch + 1,
-            loss_sum / n_batches as f32
-        );
+impl<B: Backend> ImageClassifier<B> for DropoutMlp<B> {
+    fn forward(&self, x: Tensor<B, 4>) -> Tensor<B, 2> {
+        self.mlp(x, false) // dropout OFF
     }
-
-    let acc = test_accuracy(test, device, |x| model.forward(x, false));
-    println!("concise  test accuracy: {acc:.3}");
+    fn forward_train(&self, x: Tensor<B, 4>) -> Tensor<B, 2> {
+        self.mlp(x, true) // dropout ON
+    }
+    // No `loss` override: the trait default (Burn's fused cross-entropy on
+    // logits) is the concise path.
 }
 
 pub fn run() {
@@ -311,9 +235,13 @@ pub fn run() {
         "data files missing — see the download instructions in d2l-common/src/fashion_mnist.rs",
     );
 
+    let trainer = Trainer::new(NUM_EPOCHS)
+        .with_batch_size(BATCH_SIZE)
+        .with_lr(LR);
+
     println!("\n=== §5.6.3 MLP with dropout from scratch (784→256→256→10) ===");
-    train_scratch(&dataset.train, &dataset.test, &device);
+    trainer.fit(MlpDropoutScratch::<AdB>::init(&device), &dataset, &device);
 
     println!("\n=== §5.6.4 MLP with dropout, concise (nn::Dropout) ===");
-    train_concise(&dataset.train, &dataset.test, &device);
+    trainer.fit(DropoutMlp::<AdB>::init(&device), &dataset, &device);
 }

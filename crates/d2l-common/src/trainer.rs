@@ -31,7 +31,16 @@ use crate::fashion_mnist::{FashionMnist, Split};
 /// there is exactly `loss(forward(X), y)`, shared by every classification
 /// model.
 pub trait ImageClassifier<B: Backend>: Module<B> {
+    /// Inference forward — the model with any train-only behavior (dropout,
+    /// §5.6) turned OFF, like PyTorch under `model.eval()`.
     fn forward(&self, images: Tensor<B, 4>) -> Tensor<B, 2>;
+
+    /// Training forward — the book's `if self.training:` branches live here.
+    /// Defaults to `forward`; models with dropout (or any train-only
+    /// behavior) override this to enable it (see ch56).
+    fn forward_train(&self, images: Tensor<B, 4>) -> Tensor<B, 2> {
+        self.forward(images)
+    }
 
     /// Scalar batch loss. Defaults to Burn's cross-entropy (fused softmax +
     /// log-sum-exp over LOGITS, like `nn.CrossEntropyLoss`); a from-scratch
@@ -94,7 +103,7 @@ impl Trainer {
                 let y = dataloader::to_backend_int(host_batch.y, device);
 
                 let bs = y.dims()[0];
-                let l = model.loss(model.forward(x), y);
+                let l = model.loss(model.forward_train(x), y);
                 let loss: f32 = l.clone().into_scalar().elem();
                 loss_sum += loss * bs as f32;
                 n_samples += bs;
