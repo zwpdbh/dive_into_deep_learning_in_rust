@@ -32,7 +32,68 @@ struct MlpScratch<B: Backend> {
 manual `.require_grad()` of earlier chapters), and being a `Module` lets the
 trainer's SGD find and update every parameter — no hand-written `sgd_step`.
 
-### The hand-rolled loss, line by line
+### The scratch forward pass, line by line (and why)
+
+The rules of "from scratch": only raw tensor arithmetic + autodiff — no
+`nn::Linear`, no library loss. The point is to prove an MLP is nothing but
+matrix multiplies, vector adds, and a clamp:
+
+```rust
+fn forward(&self, x: Tensor<B, 4>) -> Tensor<B, 2> {
+    let n = x.dims()[0];
+    let x = x.reshape([n, data::NUM_FEATURES]);            // (n,1,28,28) → (n,784)
+    let h = relu(x.matmul(self.w1.val()) + self.b1.val()); // (n,784)·(784,256) → (n,256)
+    h.matmul(self.w2.val()) + self.b2.val()                // (n,256)·(256,10) → (n,10)
+}
+```
+
+1. **`reshape`** — matmul is defined on matrices, so the batch of images
+   (n,1,28,28) must become n row-vectors of 784 pixels. (`n` = batch size read
+   at runtime; Python's `-1`.)
+2. **`x.matmul(w1)`** — the heart of layer 1. Each of the 256 *columns* of
+   \(W_1\) is a learned **pattern template** over the 784 pixels, and the dot
+   product \(h_{ij} = \sum_k x_{ik} (w_1)_{kj}\) measures "how strongly does
+   image \(i\) match pattern \(j\)?". So layer 1 = 256 pattern detectors, and
+   \(H\) is the table of their match scores. (Why 256? A hyperparameter — more
+   hidden units = more capacity + more compute. Why is \(W_1\) shaped (784,256)
+   and not (256,784)? Row-vector convention: samples are rows, so \(XW\) keeps
+   the batch dim on the left.)
+3. **`+ b1`** — every detector gets its own **threshold**: the bias shifts the
+   score before the activation decides fire/silent. Shape (1,256) broadcasts
+   across all n rows — same thresholds for every image in the batch.
+4. **`relu(...)`** — the nonlinearity, and the *entire reason two layers
+   exist*. Without it the composition collapses: \(HW_2 = (XW_1)W_2 =
+   X(W_1W_2)\) — one matrix, i.e. just softmax regression again. ReLU also has
+   a meaning: negative match scores are clipped to 0, so a detector either
+   **fires** (h > 0) or stays **silent** (h = 0). Bonus: its gradient is 1 or
+   0 — cheap and well-behaved for backprop.
+5. **second matmul + b2** — the class readout: each of the 10 columns of
+   \(W_2\) says "how much does each of the 256 patterns vote for this class?".
+   Output = logits (n,10), the raw scores the loss consumes.
+6. **`.val()`** — `w1` is a `Param` (the wrapper that registers the tensor as
+   trainable); `.val()` extracts the actual tensor to do math with. PyTorch's
+   `nn.Parameter` unwraps implicitly; Burn makes it explicit.
+
+Why init \(W \sim \mathcal{N}(0, 0.01^2)\), \(b = 0\)? Small **random** weights
+break symmetry (if two hidden units started identical, they'd receive identical
+gradients forever and never specialize), while staying small enough that early
+logits keep `exp` far from overflow. Zero bias = neutral thresholds.
+
+### The hand-rolled loss: why this formula, then line by line
+
+Three "why" questions come before the code:
+
+- **Why not train on accuracy directly?** Accuracy involves argmax — a step
+  function whose gradient is 0 almost everywhere. Gradient descent needs a
+  *smooth* signal ("how wrong, and in which direction"), and cross-entropy on
+  the logits is smooth.
+- **Why \\(-\\log \\hat{y}_y\\)?** Two properties: (a) monotone — raising the true
+  class's probability always lowers the loss; (b) log's shape punishes
+  confident mistakes brutally (\\(p = 0.01 \\to 4.6\\)) while barely rewarding
+  confidence past \\(p \\approx 0.9\\) — exactly the incentive curve we want.
+- **Why `.mean()` over the batch?** `backward()` needs one scalar, and the
+  mean makes the gradient magnitude independent of batch size (a sum would
+  scale the gradient with n).
 
 `MlpScratch` overrides `ImageClassifier::loss` with the fused cross-entropy
 (see chapter 4 notes for the derivation \\(-\log\hat{y}_y = -o_y + \log\sum_k e^{o_k}\\)
