@@ -26,6 +26,7 @@
 //! (Backend switch lives in lib.rs: Wgpu/GPU by default, NdArray<f32> for CPU.)
 
 use crate::AdB;
+use crate::ch52::log_softmax;
 use burn::module::{Module, Param};
 use burn::nn::{Dropout, DropoutConfig, Initializer, Linear, LinearConfig};
 use burn::tensor::backend::Backend;
@@ -132,16 +133,14 @@ impl<B: Backend> ImageClassifier<B> for MlpDropoutScratch<B> {
         self.mlp(x, true)
     }
 
-    /// Cross-entropy from logits via log-sum-exp (same hand-rolled loss as
-    /// ch52's `MlpScratch`):
-    ///   CE = −o_y + log Σₖ exp(oₖ) = −o_y + max + log Σₖ exp(oₖ − max)
+    /// Cross-entropy via log-softmax — the same hand-rolled loss as ch52's
+    /// `MlpScratch`, sharing its `log_softmax` helper (see there for the
+    /// step-by-step and the ch44 mirror). Overrides the trait's default
+    /// `nn.CrossEntropyLoss`.
     fn loss(&self, logits: Tensor<B, 2>, y: Tensor<B, 1, Int>) -> Tensor<B, 1> {
         let n = logits.dims()[0] as i32;
-        let row_max = logits.clone().max_dim(1);
-        let shifted = logits.clone() - row_max.clone();
-        let lse = shifted.exp().sum_dim(1).log() + row_max;
-        let o_true = logits.gather(1, y.reshape([n, 1]));
-        (lse - o_true).mean()
+        let log_p_true = log_softmax(logits).gather(1, y.reshape([n, 1])); // log ŷ_y
+        (-log_p_true).mean()
     }
 }
 

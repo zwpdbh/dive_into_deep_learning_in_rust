@@ -5,14 +5,14 @@ Run the code: `cargo run -p d2l-cli -- ch52` (MLP) / `ch56` (dropout).
 
 ## §5.2 MLP implementation
 
-Softmax regression is linear: one affine map \\(XW + b\\). The fix: stack affine
+Softmax regression is linear: one affine map \\\(XW + b\\). The fix: stack affine
 maps with a **nonlinearity** between them:
 
 $$
 H = \sigma(XW_1 + b_1), \qquad O = HW_2 + b_2
 $$
 
-Without \\(\sigma\\) the two matrices collapse into one (\\(W_2W_1\\)) — depth gains
+Without \\\(\sigma\\) the two matrices collapse into one (\\\(W_2W_1\\)) — depth gains
 nothing. Default activation: `relu(x) = max(x, 0)` = `x.clamp_min(0.0)`.
 
 ### From scratch: `Param<Tensor>` in a `Module`
@@ -51,30 +51,30 @@ fn forward(&self, x: Tensor<B, 4>) -> Tensor<B, 2> {
    (n,1,28,28) must become n row-vectors of 784 pixels. (`n` = batch size read
    at runtime; Python's `-1`.)
 2. **`x.matmul(w1)`** — the heart of layer 1. Each of the 256 *columns* of
-   \(W_1\) is a learned **pattern template** over the 784 pixels, and the dot
-   product \(h_{ij} = \sum_k x_{ik} (w_1)_{kj}\) measures "how strongly does
-   image \(i\) match pattern \(j\)?". So layer 1 = 256 pattern detectors, and
-   \(H\) is the table of their match scores. (Why 256? A hyperparameter — more
-   hidden units = more capacity + more compute. Why is \(W_1\) shaped (784,256)
-   and not (256,784)? Row-vector convention: samples are rows, so \(XW\) keeps
+   \\(W_1\\) is a learned **pattern template** over the 784 pixels, and the dot
+   product \\(h_{ij} = \sum_k x_{ik} (w_1)_{kj}\\) measures "how strongly does
+   image \\(i\\) match pattern \\(j\\)?". So layer 1 = 256 pattern detectors, and
+   \\(H\\) is the table of their match scores. (Why 256? A hyperparameter — more
+   hidden units = more capacity + more compute. Why is \\(W_1\\) shaped (784,256)
+   and not (256,784)? Row-vector convention: samples are rows, so \\(XW\\) keeps
    the batch dim on the left.)
 3. **`+ b1`** — every detector gets its own **threshold**: the bias shifts the
    score before the activation decides fire/silent. Shape (1,256) broadcasts
    across all n rows — same thresholds for every image in the batch.
 4. **`relu(...)`** — the nonlinearity, and the *entire reason two layers
-   exist*. Without it the composition collapses: \(HW_2 = (XW_1)W_2 =
-   X(W_1W_2)\) — one matrix, i.e. just softmax regression again. ReLU also has
+   exist*. Without it the composition collapses: \\(HW_2 = (XW_1)W_2 =
+   X(W_1W_2)\\) — one matrix, i.e. just softmax regression again. ReLU also has
    a meaning: negative match scores are clipped to 0, so a detector either
    **fires** (h > 0) or stays **silent** (h = 0). Bonus: its gradient is 1 or
    0 — cheap and well-behaved for backprop.
 5. **second matmul + b2** — the class readout: each of the 10 columns of
-   \(W_2\) says "how much does each of the 256 patterns vote for this class?".
+   \\(W_2\\) says "how much does each of the 256 patterns vote for this class?".
    Output = logits (n,10), the raw scores the loss consumes.
 6. **`.val()`** — `w1` is a `Param` (the wrapper that registers the tensor as
    trainable); `.val()` extracts the actual tensor to do math with. PyTorch's
    `nn.Parameter` unwraps implicitly; Burn makes it explicit.
 
-Why init \(W \sim \mathcal{N}(0, 0.01^2)\), \(b = 0\)? Small **random** weights
+Why init \\(W \sim \mathcal{N}(0, 0.01^2)\\), \\(b = 0\\)? Small **random** weights
 break symmetry (if two hidden units started identical, they'd receive identical
 gradients forever and never specialize), while staying small enough that early
 logits keep `exp` far from overflow. Zero bias = neutral thresholds.
@@ -87,36 +87,53 @@ Three "why" questions come before the code:
   function whose gradient is 0 almost everywhere. Gradient descent needs a
   *smooth* signal ("how wrong, and in which direction"), and cross-entropy on
   the logits is smooth.
-- **Why \\(-\\log \\hat{y}_y\\)?** Two properties: (a) monotone — raising the true
+- **Why \\\(-\\log \\hat{y}_y\\)?** Two properties: (a) monotone — raising the true
   class's probability always lowers the loss; (b) log's shape punishes
-  confident mistakes brutally (\\(p = 0.01 \\to 4.6\\)) while barely rewarding
-  confidence past \\(p \\approx 0.9\\) — exactly the incentive curve we want.
+  confident mistakes brutally (\\\(p = 0.01 \\to 4.6\\)) while barely rewarding
+  confidence past \\\(p \\approx 0.9\\) — exactly the incentive curve we want.
 - **Why `.mean()` over the batch?** `backward()` needs one scalar, and the
   mean makes the gradient magnitude independent of batch size (a sum would
   scale the gradient with n).
 
 `MlpScratch` overrides `ImageClassifier::loss` with the fused cross-entropy
-(see chapter 4 notes for the derivation \\(-\log\hat{y}_y = -o_y + \log\sum_k e^{o_k}\\)
-and why fusing matters):
+(see chapter 4 notes for the derivation \\(-\log\hat{y}_y = -o_y + \log\sum_k e^{o_k}\\)).
+It is the SAME loss as ch44 — the pieces are just rearranged so the
+mirror is exact:
+
+    ch44 (probabilities):  -log( gather(    softmax(logits), y ) ).mean()
+    ch52 (log-space):      -     gather( log_softmax(logits), y )  .mean()
+
+The log moved inside `log_softmax`; the gather-and-negate skeleton is
+shared. ch44 stores probabilities and takes `log` at the very end — the
+log of a possibly-underflowed probability; ch52 stores LOG-probabilities
+directly, so no probability tensor is ever materialized (no overflow,
+no log(0)):
 
 ```rust
+/// The mirror of ch44's `softmax`, computed in LOG-space:
+///   log_softmax(o)ₖ = oₖ − log Σⱼ exp(oⱼ)
+///                   = oₖ − [m + log Σⱼ exp(oⱼ − m)]      (max-shifted: stable)
+pub fn log_softmax<B: Backend>(logits: Tensor<B, 2>) -> Tensor<B, 2> {
+    let row_max = logits.clone().max_dim(1); // m per sample, (n,1)
+    let shifted = logits.clone() - row_max.clone(); // oₖ − m, all ≤ 0
+    let lse = shifted.exp().sum_dim(1).log() + row_max; // log Σⱼ exp(oⱼ), (n,1)
+    logits - lse // (n,10) − (n,1) broadcast → log-probabilities
+}
+
 fn loss(&self, logits: Tensor<B, 2>, y: Tensor<B, 1, Int>) -> Tensor<B, 1> {
     let n = logits.dims()[0] as i32;
-    let row_max = logits.clone().max_dim(1);          // m per sample, (n,1)
-    let shifted = logits.clone() - row_max.clone();   // oₖ − m, all ≤ 0
-    let lse = shifted.exp().sum_dim(1).log() + row_max; // m + log Σ exp(oₖ−m)
-    let o_true = logits.gather(1, y.reshape([n, 1])); // o_y, (n,1)
-    (lse - o_true).mean()                             // batch scalar
+    let log_p_true = log_softmax(logits).gather(1, y.reshape([n, 1])); // log ŷ_y
+    (-log_p_true).mean()
 }
 ```
 
 - `.max_dim(1)` / `.sum_dim(1)`: reduce over the class axis (dim 1), keep the
-  axis as size 1 so the `(n,10) − (n,1)` broadcast aligns per row.
+  axis as size 1 so the `(n,10) - (n,1)` broadcast aligns per row.
 - `.clone()`: Burn ops consume tensors; `logits` is used three times.
 - The loss is **not MLP-specific** — it only sees `(n, 10)` logits, however
   many layers produced them. Same loss as softmax regression; the MLP changed
-  only the forward.
-- Sanity check, logits `[2.0, 0.5, −1.0]`, true class 0: naive path
+  only the forward. (ch56 reuses this exact `log_softmax` helper.)
+- Sanity check, logits `[2.0, 0.5, -1.0]`, true class 0: naive path
   \\(\log(9.41) - 2.0 = 0.241\\); stable path
   \\(2.0 + \log(e^0 + e^{-1.5} + e^{-3}) - 2.0 = 0.241\\). Identical — but logits
   of 1000 would give `inf/inf = NaN` on the naive path.
@@ -135,8 +152,8 @@ trainer.fit(MlpScratch::<AdB>::init(&device), &dataset, &device);
 
 ## §5.6 Dropout
 
-During training, zero each hidden activation with probability \\(p\\) and rescale
-survivors by \\(1/(1-p)\\), so \\(E[h'] = h\\):
+During training, zero each hidden activation with probability \\\(p\\) and rescale
+survivors by \\\(1/(1-p)\\), so \\\(E[h'] = h\\):
 
 ```rust
 let mask = Tensor::<B, 2>::random_like(&x, Distribution::Uniform(0.0, 1.0))

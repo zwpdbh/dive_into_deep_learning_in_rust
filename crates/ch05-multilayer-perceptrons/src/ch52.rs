@@ -67,7 +67,21 @@ fn tanh<B: Backend>(x: Tensor<B, 2>) -> Tensor<B, 2> {
 }
 
 // ── §5.2.1 Implementation from Scratch ──────────────────────────────────────
-//
+
+/// The mirror of ch44's `softmax`, computed in LOG-space:
+///   log_softmax(o)ₖ = oₖ − log Σⱼ exp(oⱼ)
+///                   = oₖ − [m + log Σⱼ exp(oⱼ − m)]      (max-shifted: stable)
+///
+/// ch44 stores PROBABILITIES and takes −log after picking the true class;
+/// storing LOG-probabilities directly is the whole trick — no exp() of a large
+/// positive number ever happens, and log never sees a tiny underflowed p.
+pub fn log_softmax<B: Backend>(logits: Tensor<B, 2>) -> Tensor<B, 2> {
+    let row_max = logits.clone().max_dim(1); // m per sample, (n,1)
+    let shifted = logits.clone() - row_max.clone(); // oₖ − m, all ≤ 0
+    let lse = shifted.exp().sum_dim(1).log() + row_max; // log Σⱼ exp(oⱼ), (n,1)
+    logits - lse // (n,10) − (n,1) broadcast → log-probabilities
+}
+
 // Python (d2l):
 //   class MLPScratch(d2l.Classifier):
 //       def __init__(self, num_inputs, num_outputs, num_hiddens, lr, sigma=0.01):
@@ -126,18 +140,17 @@ impl<B: Backend> ImageClassifier<B> for MlpScratch<B> {
         h.matmul(self.w2.val()) + self.b2.val() // logits (n,10)
     }
 
-    /// Cross-entropy straight from LOGITS via the log-sum-exp trick:
-    ///   CE = −o_y + log Σₖ exp(oₖ)  =  −o_y + max + log Σₖ exp(oₖ − max)
-    /// Stable by construction (no large exp), and no softmax probabilities are
-    /// ever materialized. Overrides the trait's default `nn.CrossEntropyLoss`
-    /// with hand-written math — the "from scratch" part of the loss.
+    /// The SAME cross-entropy as ch44 — with the pieces rearranged so the
+    /// mirror is exact:
+    ///   ch44:  −log( gather(    softmax(logits), y ) ).mean()
+    ///   here:  −     gather( log_softmax(logits), y )  .mean()
+    /// (the log moved inside `log_softmax`; the gather-and-negate skeleton is
+    /// shared.) Overrides the trait's default `nn.CrossEntropyLoss` with
+    /// hand-written math — the "from scratch" part of the loss.
     fn loss(&self, logits: Tensor<B, 2>, y: Tensor<B, 1, Int>) -> Tensor<B, 1> {
         let n = logits.dims()[0] as i32;
-        let row_max = logits.clone().max_dim(1); // (n,1)
-        let shifted = logits.clone() - row_max.clone();
-        let lse = shifted.exp().sum_dim(1).log() + row_max; // log Σ exp(o), (n,1)
-        let o_true = logits.gather(1, y.reshape([n, 1])); // o_y, (n,1)
-        (lse - o_true).mean()
+        let log_p_true = log_softmax(logits).gather(1, y.reshape([n, 1])); // log ŷ_y
+        (-log_p_true).mean()
     }
 }
 
