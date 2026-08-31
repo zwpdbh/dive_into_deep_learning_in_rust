@@ -30,11 +30,3 @@ Dot products are `(x * y).sum()` for 1-D tensors; matrix products use `.matmul(.
 
 Wrap the backend in `Autodiff<...>`, call `.require_grad()` on the leaf tensor,
 then `y.backward()` and `x.grad(&grads)`.
-
-## Full code
-
-This is included live from `crates/ch02-preliminaries/src/main.rs` — it always matches what compiles:
-
-```rust
-{{#include ../../crates/ch02-preliminaries/src/main.rs}}
-```

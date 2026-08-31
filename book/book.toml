@@ -5,5 +5,7 @@ language = "en"
 src = "src"
 
 [output.html]
-# MathJax support for the math in d2l.ai (enable with $...$ and $$...$$)
+# MathJax support for the math in d2l.ai (inline: \(...\), display: $$...$$ or \[...\]; bare $...$ is NOT rendered)
 mathjax-support = true
+# Wider content column (default ~750px is cramped for the tables)
+additional-css = ["css/custom.css"]

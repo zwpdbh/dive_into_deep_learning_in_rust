@@ -1,0 +1,11 @@
+/* Widen the content column — the default (~750px) is cramped for
+   side-by-side math/code tables. */
+:root {
+  --content-max-width: 1200px;
+}
+
+/* Tables: default theme shrink-wraps + centers them (margin: 0 auto), so
+   every table gets a different width. Make them all span the content column. */
+table {
+    width: 100%;
+}

@@ -6,6 +6,6 @@ rewriting every example in **Rust** with the [Burn](https://burn.dev) framework.
 Each chapter:
 
 - follows the book's section numbering (e.g. §2.1) so it's easy to read side-by-side with the original;
-- contains code that is **included live from the workspace crates** — the code you see here is the code that compiles and runs (`cargo run -p <crate>`).
+- explains the concepts and PyTorch→Burn differences; the runnable code lives in the workspace crates (`cargo run -p d2l-cli -- <subcommand>`).
 
 > Python/PyTorch snippets shown for comparison come from the original book (PyTorch tab).
