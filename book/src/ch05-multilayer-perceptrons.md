@@ -110,14 +110,13 @@ directly, so no probability tensor is ever materialized (no overflow,
 no log(0)):
 
 ```rust
-/// The mirror of ch44's `softmax`, computed in LOG-space:
-///   log_softmax(o)ₖ = oₖ − log Σⱼ exp(oⱼ)
-///                   = oₖ − [m + log Σⱼ exp(oⱼ − m)]      (max-shifted: stable)
+/// log_softmax(o)ₖ = oₖ − log Σⱼ exp(oⱼ)
+/// Shift identity (exact):  log Σⱼ exp(oⱼ) = m + log Σⱼ exp(oⱼ − m)
 pub fn log_softmax<B: Backend>(logits: Tensor<B, 2>) -> Tensor<B, 2> {
-    let row_max = logits.clone().max_dim(1); // m per sample, (n,1)
-    let shifted = logits.clone() - row_max.clone(); // oₖ − m, all ≤ 0
-    let lse = shifted.exp().sum_dim(1).log() + row_max; // log Σⱼ exp(oⱼ), (n,1)
-    logits - lse // (n,10) − (n,1) broadcast → log-probabilities
+    let m = logits.clone().max_dim(1);            // m = maxⱼ oⱼ, (n,1)
+    let shifted = logits.clone() - m.clone();     // oⱼ − m,   all ≤ 0
+    let lse = shifted.exp().sum_dim(1).log() + m; // m + log Σⱼ exp(oⱼ−m), (n,1)
+    logits - lse // oₖ − log Σⱼ exp(oⱼ):  (n,10) − (n,1) broadcast
 }
 
 fn loss(&self, logits: Tensor<B, 2>, y: Tensor<B, 1, Int>) -> Tensor<B, 1> {

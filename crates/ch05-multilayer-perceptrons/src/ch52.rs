@@ -70,16 +70,19 @@ fn tanh<B: Backend>(x: Tensor<B, 2>) -> Tensor<B, 2> {
 
 /// The mirror of ch44's `softmax`, computed in LOG-space:
 ///   log_softmax(o)ₖ = oₖ − log Σⱼ exp(oⱼ)
-///                   = oₖ − [m + log Σⱼ exp(oⱼ − m)]      (max-shifted: stable)
 ///
-/// ch44 stores PROBABILITIES and takes −log after picking the true class;
-/// storing LOG-probabilities directly is the whole trick — no exp() of a large
-/// positive number ever happens, and log never sees a tiny underflowed p.
+/// The inner `log Σⱼ exp(oⱼ)` is computed with the shift identity (exact, not
+/// approximate — factor exp(m) out of the sum, log turns the product into +m):
+///   log Σⱼ exp(oⱼ) = m + log Σⱼ exp(oⱼ − m),     m = maxⱼ oⱼ  (per row)
+/// After the shift every exponent is ≤ 0, so exp can't overflow — and m cancels
+/// in the final result, so the shift never changes the math. ch44 stores
+/// PROBABILITIES and takes −log after picking the true class; storing
+/// LOG-probabilities directly means no probability tensor is ever materialized.
 pub fn log_softmax<B: Backend>(logits: Tensor<B, 2>) -> Tensor<B, 2> {
-    let row_max = logits.clone().max_dim(1); // m per sample, (n,1)
-    let shifted = logits.clone() - row_max.clone(); // oₖ − m, all ≤ 0
-    let lse = shifted.exp().sum_dim(1).log() + row_max; // log Σⱼ exp(oⱼ), (n,1)
-    logits - lse // (n,10) − (n,1) broadcast → log-probabilities
+    let m = logits.clone().max_dim(1); // m = maxⱼ oⱼ, (n,1)
+    let shifted = logits.clone() - m.clone(); // oⱼ − m,   all ≤ 0
+    let lse = shifted.exp().sum_dim(1).log() + m; // m + log Σⱼ exp(oⱼ−m), (n,1)
+    logits - lse // oₖ − log Σⱼ exp(oⱼ):  (n,10) − (n,1) broadcast
 }
 
 // Python (d2l):
