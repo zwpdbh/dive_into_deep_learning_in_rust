@@ -1257,6 +1257,7 @@ name = "ch05-multilayer-perceptrons"
 version = "0.1.0"
 dependencies = [
  "burn",
+ "csv",
  "d2l-common",
 ]
 

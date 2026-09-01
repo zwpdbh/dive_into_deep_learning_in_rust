@@ -28,4 +28,5 @@ Learning workspace for following https://d2l.ai (Dive into Deep Learning) with t
 - wgpu refuses per-buffer allocations above its limit (~128–256 MB): the full Fashion-MNIST train set (188 MB) CANNOT live on the GPU as one tensor. Datasets stay on the host (`d2l-common::fashion_mnist` loads onto `NdArray`); minibatches are uploaded per step via `d2l-common::dataloader::to_backend` / `to_backend_int`.
 - With the Wgpu backend, `optim.step` over a `Module` needs `#![recursion_limit = "256"]` at the top of the chapter crate's lib.rs (huge wgpu-core types overflow rustc's default trait-solver limit).
 - The workspace uses burn 0.21, where `Backend::Device` moved to the supertrait `BackendTypes` — use the `burn::tensor::Device<B>` alias instead of `<B as Backend>::Device`.
+- ch57 (Kaggle house prices) declares its own local CPU backend (`Autodiff<NdArray<f32>>` in `ch57.rs`), NOT the chapter's `lib.rs` Wgpu switch: the dataset is tiny (~2 MB), and the on-GPU narrow/cat/select chain produced nondeterministic readback garbage on Wgpu (burn 0.21).
 - Do not commit `.venv/`, `target/`, or downloaded datasets (see `.gitignore`).

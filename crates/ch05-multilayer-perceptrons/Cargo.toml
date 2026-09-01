@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 burn = { workspace = true }
 d2l-common = { path = "../d2l-common" }
+csv = "1"

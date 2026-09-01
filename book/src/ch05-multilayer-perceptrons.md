@@ -167,3 +167,36 @@ and `forward_train` (dropout on) — both delegating to a shared `mlp(x, train)`
 helper. `Trainer::fit` calls `forward_train`; `Trainer::accuracy` calls
 `forward`. Section 5.6 also uses a higher LR (0.5 vs 0.1) — dropout's noise
 needs it.
+
+## §5.7 Kaggle house prices
+
+No new math — the section is the *real-data pipeline*. Run: `cargo run -p d2l-cli -- ch57`.
+Data: `curl -sSO` the two CSVs from the d2l mirror into `data/kaggle-house-prices/`
+(instructions are printed if missing).
+
+What we hand-write that pandas does in the book:
+
+- **Missing values are `"NA"` strings**, not empty cells — pandas' `read_csv`
+  maps them to NaN automatically, we must handle both. (Missing this turns
+  numeric columns like `LotFrontage` into 1000-category one-hot monsters.)
+- **Numeric columns**: standardize (zero mean, unit variance, ddof=1 like
+  pandas) over the concatenated train+test rows; missing → 0 (= the mean).
+- **Categorical columns**: one-hot over the union of train+test categories
+  (`get_dummies(dummy_na=True)`); 79 raw columns → ~311 features.
+- **Target**: log(price) — relative errors matter, and the Kaggle metric
+  (RMSLE) is computed on log prices.
+
+Model and training are chapter 3, verbatim: one `nn::Linear(311 → 1)`,
+MSE on log prices, **SGD lr=0.01, batch 64, 10 epochs**, k=5 fold CV
+(avg validation log mse ≈ 0.18). The submission **ensembles the 5 fold
+models**: mean of exp(predicted log price) → `submission.csv`.
+
+Two gotchas worth remembering:
+
+- The current online book uses the chapter-3 `LinearRegression` (SGD, 10
+  epochs) — not the Adam/lr=5 of older versions; the old settings diverge
+  with modern defaults (verified: torch reference run gave log rmse ≈ 18).
+- This section runs on the **CPU (NdArray) backend on purpose**: the data is
+  ~2 MB, and the on-GPU narrow/cat/select chain produced nondeterministic
+  readback garbage on Wgpu (burn 0.21). The backend for ch57 is declared
+  locally in `ch57.rs`, not via the chapter's `lib.rs` switch.

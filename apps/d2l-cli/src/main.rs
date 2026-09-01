@@ -40,6 +40,8 @@ enum Commands {
     Ch54,
     /// §5.6 Dropout: dropout_layer from scratch and nn::Dropout concise
     Ch56,
+    /// §5.7 Kaggle house prices: preprocessing, k-fold CV, submission.csv
+    Ch57,
 }
 
 fn main() {
@@ -55,5 +57,6 @@ fn main() {
         Commands::Ch52 => ch05_multilayer_perceptrons::ch52::run(),
         Commands::Ch54 => ch05_multilayer_perceptrons::ch54::run(),
         Commands::Ch56 => ch05_multilayer_perceptrons::ch56::run(),
+        Commands::Ch57 => ch05_multilayer_perceptrons::ch57::run(),
     }
 }
