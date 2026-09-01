@@ -12,7 +12,7 @@ per element**, tensor ops act on **whole arrays**. The translation rule:
 > (summed/maxed over) ↔ a reduction on that dim. An index shared by two
 > tensors that contracts ↔ `matmul`:
 >
-> $$o_{ij} = \sum_k x_{ik}\, w_{kj} \quad\Longleftrightarrow\quad \texttt{x.matmul(w)}$$
+> $$o_{ij} = \sum_k x_{ik} w_{kj} \quad\Longleftrightarrow\quad \texttt{x.matmul(w)}$$
 
 Almost every op belongs to one of four families:
 
@@ -44,7 +44,7 @@ op lives — that's the fastest way to recognize them in the wild.
 |---|---|---|
 | \\(m_i = \max_k o_{ik}\\) | per-row max, the log-sum-exp stability shift | `logits.max_dim(1)` → (n,1) |
 | \\(\log \sum_k e^{o_k - m}\\) | softmax normalizer, in log-space | `shifted.exp().sum_dim(1).log()` |
-| pick \\(o_{i,\,y_i}\\) / \\(\hat{y}_{i,\,y_i}\\) | the TRUE class's entry, per sample | `.gather(1, y.reshape([n, 1]))` |
+| pick \\(o_{i, y_i}\\) / \\(\hat{y}_{i, y_i}\\) | the TRUE class's entry, per sample | `.gather(1, y.reshape([n, 1]))` |
 | \\(-\log \hat{y}_{y_i}\\) | cross-entropy, per sample | `-p_true.log()` (ch44) / `lse - o_true` (ch52) |
 | \\(\frac{1}{n} \sum_i l_i\\) | average over the batch → scalar | `.mean()` — last step of every `loss()` |
 
