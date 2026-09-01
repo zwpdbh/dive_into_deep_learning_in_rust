@@ -42,6 +42,10 @@ enum Commands {
     Ch56,
     /// §5.7 Kaggle house prices: preprocessing, k-fold CV, submission.csv
     Ch57,
+    /// §7.2 Convolutions from scratch: corr2d, edge detection, learn a kernel; §7.3–7.5 demos
+    Ch72,
+    /// §7.6 LeNet on Fashion-MNIST (trained with the shared Trainer)
+    Ch76,
 }
 
 fn main() {
@@ -58,5 +62,7 @@ fn main() {
         Commands::Ch54 => ch05_multilayer_perceptrons::ch54::run(),
         Commands::Ch56 => ch05_multilayer_perceptrons::ch56::run(),
         Commands::Ch57 => ch05_multilayer_perceptrons::ch57::run(),
+        Commands::Ch72 => ch07_convolutional_neural_networks::ch72::run(),
+        Commands::Ch76 => ch07_convolutional_neural_networks::ch76::run(),
     }
 }
