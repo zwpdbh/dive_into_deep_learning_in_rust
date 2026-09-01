@@ -149,6 +149,77 @@ let trainer = Trainer::new(10).with_batch_size(256).with_lr(0.1);
 trainer.fit(MlpScratch::<AdB>::init(&device), &dataset, &device);
 ```
 
+## Burn's training machinery, mapped back to the manual dance
+
+As the examples get more real, more Burn built-ins appear — and it can feel
+like they replace the concepts from earlier chapters. They don't: each one is
+a *generalization* of a manual step you wrote in ch34/ch37. The reference card:
+
+The manual update you know (ch34):
+
+```rust
+let grads = l.backward();                      // autodiff computes ALL gradients
+let w_grad = w.grad(&grads).unwrap();          // fish out each param's gradient
+w = w - w_grad.mul_scalar(lr);                 // the update: w ← w − η·grad
+```
+
+The framework version — same three steps, but for **every parameter at once**:
+
+```rust
+// once, before the loop:
+let mut optim = SgdConfig::new().init::<AdB, M>();
+// each batch:
+let grads = GradientsParams::from_grads(l.backward(), &model);
+model = optim.step(LR, model, grads);
+```
+
+Reading `SgdConfig::new().init::<AdB, LinearRegression<AdB>>()` in pieces:
+
+1. `SgdConfig::new()` — a *settings object*, not an optimizer: "plain SGD, no
+   momentum, no weight decay". Same Config→init idiom as
+   `LinearConfig::new(784, 10).init(&device)`: the config describes, `init`
+   instantiates.
+2. `.init::<AdB, M>()` — builds the optimizer *specialized for this backend
+   and model type*, because optimizers keep **per-parameter state** (Adam: two
+   momentum buffers per parameter tensor; plain SGD: none, but the API is
+   uniform). Knowing the model type lets it walk the parameter tree and
+   allocate matching state.
+3. `optim` is stateful and kept across steps (`mut`); it never owns the model.
+
+How the pieces relate:
+
+```
+model  ──contains──▶  Param<Tensor> fields (w1, b1, ...)   ← the weights
+                          each Param has a unique ParamId
+l.backward() + &model ─▶ GradientsParams: map { ParamId → gradient tensor }
+                          (the framework's w.grad(&grads), for every param)
+optim.step(lr, model, grads) ─▶ walks the module tree; for each param:
+                                param ← param − lr · grads[param_id]
+                                returns the UPDATED model
+```
+
+`model = optim.step(...)` rebinds the model for the same reason the manual
+version rebinds `w = ...`: Burn values are immutable, ops consume and return.
+The `#[derive(Module)]` macro generates the tree-walking code, so both
+`GradientsParams` and the optimizer find every `Param` without you listing
+them (compare ch56's old hand-written `sgd_step`, which listed six params
+explicitly).
+
+The summary table — when a framework line feels alien, ask "which manual line
+does this replace?":
+
+| manual concept | framework wrapper | what it adds |
+|---|---|---|
+| tensors + `.require_grad()` | `Param<Tensor>` in `#[derive(Module)]` | params discoverable by tools |
+| `w.grad(&grads)` per param | `GradientsParams::from_grads` | keyed map over ALL params |
+| `w − lr·grad` per param | `optim.step(lr, model, grads)` | loop over params + optimizer state |
+| hyperparams as consts | `SgdConfig` / `AdamConfig` | a named, swappable recipe |
+| epoch/batch loop | `Trainer::fit` (d2l-common) | loop written once; models plug in via the `ImageClassifier` trait |
+
+Nothing underneath changes: it is still tensors, `backward()`, and
+w ← w − η·∇L — with the parameters discovered by the compiler instead of
+listed by hand.
+
 ## §5.6 Dropout
 
 During training, zero each hidden activation with probability \\\(p\\) and rescale
