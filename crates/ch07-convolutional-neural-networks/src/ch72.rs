@@ -29,8 +29,9 @@ use crate::{AdB, B};
 use burn::nn::PaddingConfig2d;
 use burn::nn::conv::{Conv2d, Conv2dConfig};
 use burn::nn::pool::{AvgPool2dConfig, MaxPool2dConfig};
+use burn::optim::{GradientsParams, Optimizer, SgdConfig};
 use burn::tensor::backend::Backend;
-use burn::tensor::{Device, Distribution, Tensor};
+use burn::tensor::{Device, Tensor};
 
 // ── §7.2.2 The cross-correlation operation, from scratch ────────────────────
 //
@@ -69,13 +70,18 @@ fn corr2d_sanity_check(device: &Device<AdB>) {
     println!("corr2d(X, K) =\n{}", corr2d(x, k)); // expect [[19, 25], [37, 43]]
 }
 
+/// The book's 6×8 image: white field with a black vertical stripe (cols 2–5).
+fn stripe_image<B: Backend>(device: &Device<B>) -> Tensor<B, 2> {
+    Tensor::<B, 2>::ones([6, 8], device)
+        .slice_assign([0..6, 2..6], Tensor::<B, 2>::zeros([6, 4], device))
+}
+
 // ── §7.2.3 Edge detection with a FIXED kernel ───────────────────────────────
 //
 // Python (d2l): 6×8 image with a black vertical stripe; K = [[1, -1]] picks
 // out horizontal CHANGES in intensity — i.e. vertical edges.
 fn edge_detection(device: &Device<AdB>) {
-    let x = Tensor::<AdB, 2>::ones([6, 8], device)
-        .slice_assign([0..6, 2..6], Tensor::<AdB, 2>::zeros([6, 4], device));
+    let x = stripe_image(device);
     let k = Tensor::<AdB, 2>::from_floats([[1.0, -1.0]], device);
     println!("image (white-black-white stripe):\n{x}");
     println!(
@@ -86,43 +92,51 @@ fn edge_detection(device: &Device<AdB>) {
 
 // ── §7.2.4 LEARNING a kernel ────────────────────────────────────────────────
 //
-// Python (d2l): build Y = corr2d(X, [1,-1]), then learn K by gradient descent
-// on the squared error — after training, K ≈ [[1.0, -1.0]].
+// Python (d2l):
+//   conv2d = nn.LazyConv2d(1, kernel_size=(1, 2), bias=False)
+//   X = X.reshape((1, 1, 6, 8));  Y = Y.reshape((1, 1, 6, 7))
+//   lr = 3e-2
+//   for i in range(10):
+//       Y_hat = conv2d(X)
+//       l = (Y_hat - Y) ** 2
+//       conv2d.zero_grad();  l.sum().backward()
+//       conv2d.weight.data[:] -= lr * conv2d.weight.grad
 //
-// A kernel is just 2 learnable numbers: the SAME machinery as ch34's w and b
-// (require_grad → backward → manual SGD step), nothing new. That's the point:
-// convolution is not a special algorithm, just a different weight layout.
+// The point of the demo: the kernel IS just the conv layer's weight. No
+// hand-written corr2d here — the framework's Conv2d does the sliding, and
+// learning its 2 parameters is ordinary SGD on a module (optim.step is the
+// book's manual `weight.data -= lr * weight.grad` line). We know nothing
+// about edges; the data teaches the kernel.
 fn learn_kernel(device: &Device<AdB>) {
-    let x = Tensor::<AdB, 2>::ones([6, 8], device)
-        .slice_assign([0..6, 2..6], Tensor::<AdB, 2>::zeros([6, 4], device));
+    // Same stripe image, lifted to (batch, channel, h, w) — Conv2d needs 4-D.
+    let x = stripe_image(device).reshape([1, 1, 6, 8]);
+    // The "labels": the true edge map produced by the fixed [1, −1] kernel.
     let y = corr2d(
-        x.clone(),
+        stripe_image(device),
         Tensor::<AdB, 2>::from_floats([[1.0, -1.0]], device),
-    );
+    )
+    .reshape([1, 1, 6, 7]);
 
-    let mut k =
-        Tensor::<AdB, 2>::random([1, 2], Distribution::Normal(0.0, 0.01), device).require_grad();
-    // lr must be small: the loss SUMS over all 6×7=42 windows, so the
-    // gradient is ~42 windows × 2 × error ≈ 80 per component at the start.
-    let lr = 0.01;
-    for epoch in 0..50 {
-        let l = (corr2d(x.clone(), k.clone()) - y.clone())
-            .powf_scalar(2.0)
-            .sum();
-        let grads = l.backward();
-        let g = k.grad(&grads).expect("k requires grad");
-        k = Tensor::from_inner(k.inner() - g.mul_scalar(lr)).require_grad();
-        if (epoch + 1) % 10 == 0 {
+    let mut conv = Conv2dConfig::new([1, 1], [1, 2])
+        .with_bias(false) // book: bias=False — kernel only
+        .init(device);
+    let mut optim = SgdConfig::new().init::<AdB, Conv2d<AdB>>();
+    let lr = 3e-2; // book's value
+
+    for i in 0..10 {
+        let l = (conv.forward(x.clone()) - y.clone()).powf_scalar(2.0).sum();
+        let grads = GradientsParams::from_grads(l.clone().backward(), &conv);
+        conv = optim.step(lr, conv, grads);
+        if (i + 1) % 2 == 0 {
             let loss: f32 = l.into_scalar();
-            let kv: Vec<f32> = k.clone().into_data().to_vec().unwrap();
-            println!(
-                "epoch {}, loss {loss:.6}, kernel ≈ [{:.4}, {:.4}]",
-                epoch + 1,
-                kv[0],
-                kv[1]
-            );
+            println!("epoch {}, loss {loss:.3}", i + 1);
         }
     }
+    let w: Vec<f32> = conv.weight.val().into_data().to_vec().unwrap();
+    println!(
+        "learned kernel ≈ [{:.4}, {:.4}]  (target: [1.0, -1.0])",
+        w[0], w[1]
+    );
 }
 
 // ── §7.3 Padding and Stride / §7.4 Channels / §7.5 Pooling (concise) ───────
