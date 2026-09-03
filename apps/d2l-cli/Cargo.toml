@@ -10,3 +10,4 @@ ch03-linear-nn-regression = { path = "../../crates/ch03-linear-nn-regression" }
 ch04-linear-nn-classification = { path = "../../crates/ch04-linear-nn-classification" }
 ch05-multilayer-perceptrons = { path = "../../crates/ch05-multilayer-perceptrons" }
 ch07-convolutional-neural-networks = { path = "../../crates/ch07-convolutional-neural-networks" }
+ch08-modern-cnns = { path = "../../crates/ch08-modern-cnns" }

@@ -1270,6 +1270,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ch08-modern-cnns"
+version = "0.1.0"
+dependencies = [
+ "burn",
+ "d2l-common",
+]
+
+[[package]]
 name = "chacha20"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2110,6 +2118,7 @@ dependencies = [
  "ch04-linear-nn-classification",
  "ch05-multilayer-perceptrons",
  "ch07-convolutional-neural-networks",
+ "ch08-modern-cnns",
  "clap",
 ]
 

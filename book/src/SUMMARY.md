@@ -7,6 +7,7 @@
 - [4. Linear Neural Networks for Classification](./ch04-linear-classification.md)
 - [5. Multilayer Perceptrons](./ch05-multilayer-perceptrons.md)
 - [7. Convolutional Neural Networks](./ch07-convolutional-neural-networks.md)
+- [8. Modern Convolutional Neural Networks](./ch08-modern-cnns.md)
 
 ---
 

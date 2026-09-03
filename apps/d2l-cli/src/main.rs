@@ -46,6 +46,16 @@ enum Commands {
     Ch72,
     /// §7.6 LeNet on Fashion-MNIST (trained with the shared Trainer)
     Ch76,
+    /// §8.2 VGG: network-in-blocks — VggBlock (n× conv 3×3 + ReLU → maxpool), Vec<Module> as Sequential
+    Ch82,
+    /// §8.3 NiN: 1×1 convs as channel MLPs, global average pooling (input-size-agnostic head)
+    Ch83,
+    /// §8.4 GoogLeNet: Inception block only — parallel branches + channel concat + 1×1 bottlenecks
+    Ch84,
+    /// §8.5 BatchNorm: from-scratch batch_norm demo + LeNet+BN at lr=1.0, model.valid() eval
+    Ch85,
+    /// §8.6 ResNet: residual blocks y=F(x)+x with 1×1 shortcut, mini ResNet + GAP
+    Ch86,
 }
 
 fn main() {
@@ -64,5 +74,10 @@ fn main() {
         Commands::Ch57 => ch05_multilayer_perceptrons::ch57::run(),
         Commands::Ch72 => ch07_convolutional_neural_networks::ch72::run(),
         Commands::Ch76 => ch07_convolutional_neural_networks::ch76::run(),
+        Commands::Ch82 => ch08_modern_cnns::ch82::run(),
+        Commands::Ch83 => ch08_modern_cnns::ch83::run(),
+        Commands::Ch84 => ch08_modern_cnns::ch84::run(),
+        Commands::Ch85 => ch08_modern_cnns::ch85::run(),
+        Commands::Ch86 => ch08_modern_cnns::ch86::run(),
     }
 }
