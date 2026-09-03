@@ -56,6 +56,26 @@ enum Commands {
     Ch85,
     /// §8.6 ResNet: residual blocks y=F(x)+x with 1×1 shortcut, mini ResNet + GAP
     Ch86,
+    /// §9.2 Text preprocessing: tokenization, Vocab, Time Machine corpus, one_hot demo
+    Ch92,
+    /// §9.5 RNN from scratch: raw Params, one-hot, explicit time loop, truncated BPTT
+    Ch95,
+    /// §9.6 Concise RNN: burn::nn::Rnn + Linear head, same CharLm contract
+    Ch96,
+    /// §10.1 LSTM: four gates + cell state, from scratch and via burn::nn::Lstm
+    Ch101,
+    /// §10.2 GRU: reset/update gates, from scratch and via burn::nn::Gru
+    Ch102,
+    /// §10.3 Deep RNN: two stacked burn::nn::Lstm layers, tuple state
+    Ch103,
+    /// §10.4 Bidirectional LSTM as a char LM — the book's "wrong for LM" warning, demonstrated
+    Ch104,
+    /// §10.5 Machine translation dataset: fra-eng pipeline, vocabs, truncate/pad (no training)
+    Ch105,
+    /// §10.7 Seq2seq: GRU encoder–decoder, teacher forcing, masked CE, BLEU
+    Ch107,
+    /// §10.8 Beam search: classic toy demo, pure math (no tensors)
+    Ch108,
 }
 
 fn main() {
@@ -79,5 +99,15 @@ fn main() {
         Commands::Ch84 => ch08_modern_cnns::ch84::run(),
         Commands::Ch85 => ch08_modern_cnns::ch85::run(),
         Commands::Ch86 => ch08_modern_cnns::ch86::run(),
+        Commands::Ch92 => ch09_recurrent_neural_networks::ch92::run(),
+        Commands::Ch95 => ch09_recurrent_neural_networks::ch95::run(),
+        Commands::Ch96 => ch09_recurrent_neural_networks::ch96::run(),
+        Commands::Ch101 => ch10_modern_rnns::ch101::run(),
+        Commands::Ch102 => ch10_modern_rnns::ch102::run(),
+        Commands::Ch103 => ch10_modern_rnns::ch103::run(),
+        Commands::Ch104 => ch10_modern_rnns::ch104::run(),
+        Commands::Ch105 => ch10_modern_rnns::ch105::run(),
+        Commands::Ch107 => ch10_modern_rnns::ch107::run(),
+        Commands::Ch108 => ch10_modern_rnns::ch108::run(),
     }
 }

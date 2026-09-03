@@ -8,6 +8,7 @@
 - [5. Multilayer Perceptrons](./ch05-multilayer-perceptrons.md)
 - [7. Convolutional Neural Networks](./ch07-convolutional-neural-networks.md)
 - [8. Modern Convolutional Neural Networks](./ch08-modern-cnns.md)
+- [9. Recurrent Neural Networks](./ch09-recurrent-neural-networks.md)
 
 ---
 

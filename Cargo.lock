@@ -1278,6 +1278,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ch09-recurrent-neural-networks"
+version = "0.1.0"
+dependencies = [
+ "burn",
+ "d2l-common",
+]
+
+[[package]]
+name = "ch10-modern-rnns"
+version = "0.1.0"
+dependencies = [
+ "burn",
+ "d2l-common",
+ "rand 0.9.5",
+]
+
+[[package]]
 name = "chacha20"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2119,6 +2136,8 @@ dependencies = [
  "ch05-multilayer-perceptrons",
  "ch07-convolutional-neural-networks",
  "ch08-modern-cnns",
+ "ch09-recurrent-neural-networks",
+ "ch10-modern-rnns",
  "clap",
 ]
 

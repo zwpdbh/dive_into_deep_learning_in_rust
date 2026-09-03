@@ -1,0 +1,9 @@
+[package]
+name = "ch10-modern-rnns"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+burn = { workspace = true }
+d2l-common = { path = "../d2l-common" }
+rand = "0.9" # ch107's shuffled batch loop (same version as d2l-common)

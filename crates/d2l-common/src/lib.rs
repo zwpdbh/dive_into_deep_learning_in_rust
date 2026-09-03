@@ -9,7 +9,15 @@
 //!   * `trainer` — the d2l `Trainer` / `trainer.fit(model, data)` pattern:
 //!     one generic SGD classification loop (`ImageClassifier` trait +
 //!     `Trainer` struct) shared by the chapter models.
+//!   * `text` — the §9.2 text pipeline: `Vocab`, char tokenization, and the
+//!     Time Machine corpus loader (used by chapters 9 and 10).
+//!   * `lm` — the §9.5 char-LM machinery: the `CharLm` trait (opaque recurrent
+//!     state), sequential partitioning, truncated-BPTT `train_lm` loop with
+//!     gradient clipping, perplexity logging, and greedy `predict` (used by
+//!     chapters 9 and 10).
 
 pub mod dataloader;
 pub mod fashion_mnist;
+pub mod lm;
+pub mod text;
 pub mod trainer;
