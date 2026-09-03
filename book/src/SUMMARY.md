@@ -9,6 +9,7 @@
 - [7. Convolutional Neural Networks](./ch07-convolutional-neural-networks.md)
 - [8. Modern Convolutional Neural Networks](./ch08-modern-cnns.md)
 - [9. Recurrent Neural Networks](./ch09-recurrent-neural-networks.md)
+- [10. Modern Recurrent Neural Networks](./ch10-modern-rnns.md)
 
 ---
 
